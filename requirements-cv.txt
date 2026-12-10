@@ -1,0 +1,3 @@
+# ClearerVoice environment (.venv-cv). Runs the Quality and Studio workers.
+clearvoice
+soundfile

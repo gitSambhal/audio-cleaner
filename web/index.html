@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LectureClean</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff9d34'/%3E%3Cpath d='M6 16h2m3-5v10m3-8v6m3-9v12m3-8v4m3-2h2' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Open+Sans:wght@400;600;800&family=VT323&display=swap">
+<script>try{var t=JSON.parse(localStorage.getItem("lc.theme"));if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="banner" class="banner" hidden role="alert"></div>
+
+<header class="top">
+  <h1 class="wordmark">lecture<span>clean</span></h1>
+  <div class="top-actions">
+    <span id="health" class="led-pill" title="Engine status"></span>
+    <button class="key mini" id="btn-sound" title="Play a sound when the queue finishes" aria-pressed="true">Sound on</button>
+    <button class="key mini" id="btn-theme" title="Switch light and dark theme">Dark</button>
+    <button class="key mini" id="btn-open-out">Open output folder</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="device settings" aria-label="Settings">
+    <h2 class="label">Mode</h2>
+    <div class="modes" id="modes" role="radiogroup" aria-label="Quality mode"></div>
+
+    <div class="field">
+      <label for="strength" class="label">Noise strength <output id="strength-out" class="lcd-mini">100%</output></label>
+      <input type="range" id="strength" min="30" max="100" value="100" step="5">
+      <small>Keep 100% for the cleanest result. Lower values bring back a part of the original voice, but only while someone speaks. Pauses stay clean.</small>
+    </div>
+
+    <div class="field">
+      <span class="label" id="lufs-label">Loudness</span>
+      <div class="seg" id="lufs" role="radiogroup" aria-labelledby="lufs-label"></div>
+      <small id="lufs-hint">Speech level. Good for lectures.</small>
+    </div>
+
+    <div class="field">
+      <span class="label">Pauses</span>
+      <button class="key wide" id="shorten" role="switch" aria-checked="false">Shorten long pauses</button>
+      <small>Pauses over 0.7 s become 0.4 s. The MP3 gets shorter.</small>
+    </div>
+
+    <div class="field">
+      <span class="label">Sample test</span>
+      <button class="key wide" id="sample-mode" role="switch" aria-checked="false">Test on a sample first</button>
+      <div class="seg three" id="sample-len" role="radiogroup" aria-label="Sample length" hidden></div>
+      <small>Cuts a clip from the middle of each file and runs Fast, Quality and Studio. Then you compare them side by side.</small>
+    </div>
+
+    <div class="out-note"><span class="label">Output</span><b>MP3</b><small>Highest quality VBR (LAME V0), 48 kHz</small></div>
+    <p class="hint">Settings apply to files you add next. Use <b>Reprocess</b> or <b>Retry</b> to run a file again.</p>
+  </section>
+
+  <section class="work">
+    <div id="drop" class="lcd drop" tabindex="0" role="button" aria-label="Add audio files">
+      <div class="lcd-bar"><span>INPUT · READY</span><span id="drop-clock">00:00</span></div>
+      <div class="drop-art" aria-hidden="true"><svg viewBox="0 0 240 44" preserveAspectRatio="none" width="100%" height="44"><g id="drop-bars" fill="currentColor"></g></svg></div>
+      <div class="drop-title">DROP LECTURE FILES HERE<i class="cursor"></i></div>
+      <div class="drop-sub">or click to choose. MP3, M4A, WAV, FLAC, OGG, MP4. Bulk is fine.</div>
+      <input id="file-input" type="file" multiple accept="audio/*,video/*,.mp3,.m4a,.wav,.flac,.ogg,.opus,.aac,.wma,.mp4,.mkv,.webm" hidden>
+    </div>
+
+    <div id="summary" class="device summary" hidden>
+      <div class="summary-main">
+        <strong id="sum-title"></strong>
+        <span id="sum-sub"></span>
+      </div>
+      <div class="bar"><i id="sum-fill"></i></div>
+      <div class="summary-actions">
+        <button class="key mini" id="btn-zip">Download all</button>
+        <button class="key mini" id="btn-clear">Clear done</button>
+        <button class="key mini danger" id="btn-cancel-all">Cancel all</button>
+      </div>
+    </div>
+
+    <ul id="list" class="list" aria-live="polite"></ul>
+    <div id="empty" class="empty">NO FILES YET. RESULTS APPEAR HERE WITH A BEFORE AND AFTER PLAYER.</div>
+  </section>
+</main>
+
+<footer class="foot">Your audio is processed on this computer and never uploaded.</footer>
+
+<!-- Compare player -->
+<div id="modal" class="modal" hidden>
+  <div class="sheet device" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <header class="sheet-head">
+      <div><h3 id="m-title"></h3><p id="m-sub"></p></div>
+      <button class="key mini" id="m-close" aria-label="Close">Close <kbd>Esc</kbd></button>
+    </header>
+
+    <div class="lcd screen">
+      <div class="lcd-bar"><span id="m-which">AFTER · CLEAN</span><span id="m-time">0:00 / 0:00</span></div>
+      <canvas id="wave" height="170"></canvas>
+    </div>
+
+    <div class="ctrl">
+      <button class="key go" id="m-play" aria-label="Play or pause"><span id="m-play-t">Play</span> <kbd>Space</kbd></button>
+      <div class="ab" id="ab"></div>
+      <label class="check"><input type="checkbox" id="levelmatch" checked> Match loudness</label>
+      <label class="check"><input type="checkbox" id="skip"> Skip pauses <kbd>S</kbd></label>
+    </div>
+    <div class="ctrl">
+      <span class="label">Speed</span>
+      <div class="speed" id="speed" role="radiogroup" aria-label="Playback speed"></div>
+      <span class="keys">Switch <kbd>B</kbd> or <kbd>1</kbd> to <kbd>4</kbd> Seek <kbd>&larr;</kbd><kbd>&rarr;</kbd> Speed <kbd>[</kbd><kbd>]</kbd></span>
+    </div>
+
+    <div class="specs">
+      <figure><img id="spec-a" alt="Spectrogram of the original"><figcaption>ORIGINAL · noise fills every pause</figcaption></figure>
+      <figure><img id="spec-b" alt="Spectrogram of the cleaned audio"><figcaption id="cap-b">CLEANED · only speech stays</figcaption></figure>
+    </div>
+    <div class="stats" id="m-stats"></div>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="assertive"></div>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

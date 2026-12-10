@@ -1,0 +1,10 @@
+# Server environment (.venv). Also runs the DeepFilterNet worker.
+torch==2.2.2
+torchaudio==2.2.2
+numpy<2
+deepfilternet
+fastapi
+uvicorn[standard]
+python-multipart
+soundfile
+pywebview

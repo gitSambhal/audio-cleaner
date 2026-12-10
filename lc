@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Shortcut for: python3 cli.py   Works through a symlink, for example ~/.local/bin/lc
+SRC="$0"; [ -L "$SRC" ] && SRC="$(readlink "$SRC")"
+exec python3 "$(cd "$(dirname "$SRC")" && pwd)/cli.py" "$@"

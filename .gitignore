@@ -1,0 +1,13 @@
+.venv/
+.venv-cv/
+__pycache__/
+*.pyc
+checkpoints/
+data/
+output/
+samples/
+dist/
+*.wav
+*.flac
+clip90_df_api.wav
+.DS_Store
