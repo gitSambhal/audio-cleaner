@@ -1,7 +1,7 @@
 // Service worker: makes the browser version work with no network after the first visit.
 // App files: show the cached copy at once and refresh it in the background. The 12 MB engine: cache first (it never changes).
 // Fonts from Google: cached the first time. Offline, the page falls back to system fonts if they were never loaded.
-const VERSION = "lc-v1";
+const VERSION = "lc-v2";
 const FONTS = "lc-fonts";
 const SHELL = [
   "./", "index.html", "style.css", "app.js", "abplayer.js", "manifest.webmanifest",

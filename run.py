@@ -27,7 +27,7 @@ def main():
     url = f"http://127.0.0.1:{a.port}"
     if not a.no_browser:
         threading.Thread(target=lambda: (time.sleep(1.5), webbrowser.open(url)), daemon=True).start()
-    print(f"LectureClean on {url}  (Ctrl+C to stop)")
+    print(f"AudioClean on {url}  (Ctrl+C to stop)")
     try:
         return subprocess.call([str(VPY), "-m", "uvicorn", "server.app:app", "--host", "127.0.0.1",
                                 "--port", str(a.port), "--log-level", "warning"], cwd=ROOT)

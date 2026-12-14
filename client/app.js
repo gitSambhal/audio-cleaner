@@ -1,4 +1,4 @@
-// Browser-only LectureClean. Files are decoded here, cleaned in a Web Worker, and returned as MP3 blobs.
+// Browser-only AudioClean. Files are decoded here, cleaned in a Web Worker, and returned as MP3 blobs.
 import { abPlayer } from "./abplayer.js";
 const $ = (s) => document.querySelector(s);
 const store = { get: (k, d) => { try { const v = localStorage.getItem("lc." + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem("lc." + k, JSON.stringify(v)); } catch { } } };

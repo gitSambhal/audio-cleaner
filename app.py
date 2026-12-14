@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LectureClean as a desktop app: the server runs inside the app and the UI opens in its own native window.
+"""AudioClean as a desktop app: the server runs inside the app and the UI opens in its own native window.
 
   python app.py            open the window
   python app.py --debug    open with the web inspector
@@ -54,7 +54,7 @@ def main():
         sys.exit("The server did not start.")
 
     webview.settings["ALLOW_DOWNLOADS"] = True
-    win = webview.create_window("LectureClean", url, width=1180, height=860, min_size=(760, 560), text_select=True)
+    win = webview.create_window("AudioClean", url, width=1180, height=860, min_size=(760, 560), text_select=True)
 
     def on_closing():                             # ask before closing while a file is processing
         try:
@@ -63,7 +63,7 @@ def main():
             busy = [j for j in jobs if j.get("status") not in ("done", "error", "canceled", "interrupted", "queued")]
         except Exception:
             busy = []
-        return True if not busy else win.create_confirmation_dialog("LectureClean", "A file is still processing. Quit and stop it?")
+        return True if not busy else win.create_confirmation_dialog("AudioClean", "A file is still processing. Quit and stop it?")
 
     if sys.platform == "darwin":                  # show our icon in the Dock instead of the Python icon
         try:

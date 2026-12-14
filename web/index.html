@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LectureClean</title>
+<title>AudioClean</title>
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff9d34'/%3E%3Cpath d='M6 16h2m3-5v10m3-8v6m3-9v12m3-8v4m3-2h2' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,7 +16,7 @@
 <div id="banner" class="banner" hidden role="alert"></div>
 
 <header class="top">
-  <h1 class="wordmark">lecture<span>clean</span></h1>
+  <h1 class="wordmark">audio<span>clean</span></h1>
   <div class="top-actions">
     <span id="health" class="led-pill" title="Engine status"></span>
     <button class="key mini" id="btn-sound" title="Play a sound when the queue finishes" aria-pressed="true">Sound on</button>
@@ -39,7 +39,7 @@
     <div class="field">
       <span class="label" id="lufs-label">Loudness</span>
       <div class="seg" id="lufs" role="radiogroup" aria-labelledby="lufs-label"></div>
-      <small id="lufs-hint">Speech level. Good for lectures.</small>
+      <small id="lufs-hint">Speech level. Good for talks and podcasts.</small>
     </div>
 
     <div class="field">
@@ -63,7 +63,7 @@
     <div id="drop" class="lcd drop" tabindex="0" role="button" aria-label="Add audio files">
       <div class="lcd-bar"><span>INPUT · READY</span><span id="drop-clock">00:00</span></div>
       <div class="drop-art" aria-hidden="true"><svg viewBox="0 0 240 44" preserveAspectRatio="none" width="100%" height="44"><g id="drop-bars" fill="currentColor"></g></svg></div>
-      <div class="drop-title">DROP LECTURE FILES HERE<i class="cursor"></i></div>
+      <div class="drop-title">DROP AUDIO FILES HERE<i class="cursor"></i></div>
       <div class="drop-sub">or click to choose. MP3, M4A, WAV, FLAC, OGG, MP4. Bulk is fine.</div>
       <input id="file-input" type="file" multiple accept="audio/*,video/*,.mp3,.m4a,.wav,.flac,.ogg,.opus,.aac,.wma,.mp4,.mkv,.webm" hidden>
     </div>

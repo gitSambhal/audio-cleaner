@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""LectureClean command line. Cleans audio files or whole folders with the same engines as the web app.
+"""AudioClean command line. Cleans audio files or whole folders with the same engines as the web app.
 
 Examples:
-  ./lc lecture.mp3
-  ./lc ~/Lectures -r -m fast
+  ./lc recording.mp3
+  ./lc ~/Recordings -r -m fast
   ./lc a.mp3 b.m4a -o ~/Clean --shorten-pauses
 """
 import os
@@ -117,7 +117,7 @@ def run_one(src: Path, a, out_dir: Path, idx: int, total: int) -> Path:
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="lc", description="Clean noisy lecture audio. Output is MP3 (LAME V0, 48 kHz mono).")
+    ap = argparse.ArgumentParser(prog="lc", description="Clean noisy audio recordings. Output is MP3 (LAME V0, 48 kHz mono).")
     ap.add_argument("paths", nargs="+", help="audio files or folders")
     ap.add_argument("-m", "--mode", choices=["fast", "quality", "studio"], default="quality",
                     help="fast: DeepFilterNet3. quality: MossFormer2 (default). studio: quality plus voice restore, very slow")

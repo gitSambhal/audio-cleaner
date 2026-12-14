@@ -9,7 +9,7 @@ from . import jobs, media
 from .config import CHECKPOINTS, DATA, JOBS_DIR, MODE_INFO, OUTPUT_DIR, PY_CV, PY_DF, WEB_DIR
 from .models import Settings
 
-app = FastAPI(title="LectureClean")
+app = FastAPI(title="AudioClean")
 MAX_UPLOAD = 4 * 1024**3
 
 
@@ -246,7 +246,7 @@ def download_all():
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED) as z:
         for j in done:
             z.write(j["result"]["out_path"], Path(j["result"]["out_path"]).name)
-    return FileResponse(zp, filename="LectureClean_all.zip")
+    return FileResponse(zp, filename="AudioClean_all.zip")
 
 
 @app.get("/api/events")

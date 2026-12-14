@@ -1,4 +1,4 @@
-// LectureClean front end. No build step. Talks to the local FastAPI server.
+// AudioClean front end. No build step. Talks to the local FastAPI server.
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, props = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -97,7 +97,7 @@ function bindSettings() {
   const s = $("#strength"), so = $("#strength-out");
   s.value = prefs.strength; so.textContent = `${prefs.strength}%`;
   s.oninput = () => { prefs.strength = +s.value; so.textContent = `${s.value}%`; store.set("strength", prefs.strength); };
-  const LUFS = [["-14", "-14", "Loud. Like YouTube or Reels."], ["-16", "-16", "Speech level. Good for lectures."], ["-19", "-19", "Quiet. Wide dynamics."], ["off", "Off", "Keep the original level."]];
+  const LUFS = [["-14", "-14", "Loud. Like YouTube or Reels."], ["-16", "-16", "Speech level. Good for talks and podcasts."], ["-19", "-19", "Quiet. Wide dynamics."], ["off", "Off", "Keep the original level."]];
   const seg = $("#lufs");
   const paintSeg = () => { seg.replaceChildren(...LUFS.map(([v, label]) => h("button", { class: "key", role: "radio", "aria-checked": String(prefs.lufs === v), onclick: () => { prefs.lufs = v; store.set("lufs", v); paintSeg(); } }, label))); $("#lufs-hint").textContent = LUFS.find((x) => x[0] === prefs.lufs)?.[2] || ""; };
   paintSeg();
@@ -335,7 +335,7 @@ function paintSummary() {
   const arr = [...jobs.values()];
   const box = $("#summary");
   box.hidden = arr.length + uploads.size === 0;
-  if (box.hidden) { document.title = "LectureClean"; return; }
+  if (box.hidden) { document.title = "AudioClean"; return; }
   const busy = arr.filter(isBusy), done = arr.filter((j) => j.status === "done"), failed = arr.filter((j) => j.status === "error");
   const live = arr.filter((j) => j.status !== "canceled" && j.status !== "error");
   const prog = live.length ? live.reduce((s, j) => s + (j.status === "done" ? 1 : j.progress), 0) / live.length : 0;
@@ -348,7 +348,7 @@ function paintSummary() {
   $("#btn-cancel-all").disabled = !busy.length;
   $("#btn-clear").disabled = !arr.some((j) => !isBusy(j));
   const running = arr.find((j) => ACTIVE.has(j.status));
-  document.title = running ? `(${Math.round(prog * 100)}%) LectureClean` : "LectureClean";
+  document.title = running ? `(${Math.round(prog * 100)}%) AudioClean` : "AudioClean";
 }
 const FACTOR = { fast: 0.04, quality: 0.1, studio: 3 };
 function remaining(arr) {
@@ -383,7 +383,7 @@ function allDone() {
   const n = [...jobs.values()].filter((j) => j.status === "done").length;
   if (!n) return;
   chime();
-  if (document.hidden && "Notification" in window && Notification.permission === "granted") new Notification("LectureClean", { body: `${n} file${n > 1 ? "s" : ""} cleaned and ready.` });
+  if (document.hidden && "Notification" in window && Notification.permission === "granted") new Notification("AudioClean", { body: `${n} file${n > 1 ? "s" : ""} cleaned and ready.` });
 }
 async function loadJobs() {
   try {

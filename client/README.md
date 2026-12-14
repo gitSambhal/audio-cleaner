@@ -1,4 +1,4 @@
-# LectureClean (browser version)
+# AudioClean (browser version)
 
 A static site. All audio work runs in the visitor's browser. No server code, no upload.
 
@@ -34,7 +34,7 @@ Open `http://127.0.0.1:8790`.
 2. Upload the `client` folder (drag and drop).
 3. The `_headers` file sets the security headers and caching.
 
-Or with Wrangler: `npx wrangler pages deploy client --project-name lectureclean`.
+Or with Wrangler: `npx wrangler pages deploy client --project-name audioclean`.
 
 Size limits on the free plan: 25 MiB per file, 20,000 files. The WASM is stored gzipped
 (`vendor/df/df_bg.wasm.gz`, 12.6 MB) for this reason. The worker unzips it with `DecompressionStream`.

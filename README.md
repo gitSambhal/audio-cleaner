@@ -1,6 +1,6 @@
-# LectureClean
+# AudioClean
 
-Removes noise from lecture recordings and masters them to a clean, even level.
+Removes noise from speech and other audio recordings and masters them to a clean, even level.
 Your audio never leaves your computer. Bulk files, progress per stage, before and after player, command line.
 
 There are two versions:
@@ -45,9 +45,9 @@ Runs the server inside the app and opens the UI in a native window, with its own
     python tools/make_app.py         # build a double-click launcher in dist/
     python tools/make_app.py --install   # also copy it to Applications (macOS) or the app menu (Linux)
 
-- **macOS:** `dist/LectureClean.app`. Drag it to Applications, or use `--install`.
-- **Windows:** `dist/LectureClean.vbs` starts the app with no console window. Right-click it, Send to, Desktop (create shortcut).
-- **Linux:** `dist/lectureclean.desktop`.
+- **macOS:** `dist/AudioClean.app`. Drag it to Applications, or use `--install`.
+- **Windows:** `dist/AudioClean.vbs` starts the app with no console window. Right-click it, Send to, Desktop (create shortcut).
+- **Linux:** `dist/audioclean.desktop`.
 - The launcher points at this project folder and its environments. Build it again if you move the folder. It is not a copy of Python and the models, so keep the folder.
 - A window asks before closing while a file is processing. It uses a free port, so it can run beside `python run.py`.
 - Linux needs a web view library for pywebview, for example `sudo apt install python3-gi gir1.2-webkit2-4.1`, or run `pip install "pywebview[qt]"` in `.venv`. Not tested.
@@ -60,11 +60,11 @@ Runs the server inside the app and opens the UI in a native window, with its own
 
 Same engines, no browser. Output is MP3 with a timestamp in the name.
 
-    python cli.py lecture.mp3                          # one file, Quality mode, saved in output/
-    python cli.py ~/Lectures -r                        # a folder and its subfolders
+    python cli.py recording.mp3                         # one file, Quality mode, saved in output/
+    python cli.py ~/Recordings -r                        # a folder and its subfolders
     python cli.py a.mp3 b.m4a -m fast -o ~/Clean       # Fast mode, custom output folder
-    python cli.py ~/Lectures -o same --skip-existing   # write next to each input, skip done files
-    python cli.py ~/Lectures -n                        # dry run: list the files only
+    python cli.py ~/Recordings -o same --skip-existing   # write next to each input, skip done files
+    python cli.py ~/Recordings -n                        # dry run: list the files only
 
 Options: `-m fast|quality|studio`, `-s 30..100` noise strength, `-l -16` loudness target, `--no-normalize`,
 `--shorten-pauses`, `-o DIR|same`, `-r`, `--skip-existing`, `-n`. The exit code is 1 if any file failed.
@@ -86,11 +86,11 @@ Shortcuts: `./lc ...` (macOS, Linux) and `lc ...` (Windows, `lc.cmd`). To run it
 - Port in use: `python run.py --port 9000`.
 - A mode shows as missing in the app: check `http://127.0.0.1:8765/api/health`. It lists the engines and cached models.
 
-## Modes (measured on an M1 Pro, 45 min lecture)
+## Modes (measured on an M1 Pro, 45 min recording)
 
 | Mode | Engine | Speed |
 |---|---|---|
-| Fast | DeepFilterNet3 | 45 min lecture in about 4.5 min |
+| Fast | DeepFilterNet3 | 45 min recording in about 4.5 min |
 | Quality | MossFormer2 SE 48k | about 6 min per hour of audio |
 | Studio | MossFormer2 SE, then SR 48k | about 3 hours per hour of audio |
 
@@ -101,7 +101,7 @@ Studio needs a 2 GB model download on first use. Quality needs 210 MB.
 
 - Output is MP3 (LAME V0, the highest VBR quality, 48 kHz mono).
 - Noise strength 100% is the cleanest. A lower value brings back the original voice only while speech plays, so pauses stay clean.
-- Measured on the sample lecture: pause floor in Fast at 90% with the old plain blend was -47 dB. Quality at 100% gives -93 dB.
+- Measured on a sample recording: pause floor in Fast at 90% with the old plain blend was -47 dB. Quality at 100% gives -93 dB.
 
 ## Player and options
 

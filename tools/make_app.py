@@ -4,7 +4,7 @@
   python tools/make_app.py             build into dist/
   python tools/make_app.py --install   also copy it to Applications (macOS) or the app menu (Linux)
 
-macOS: dist/LectureClean.app    Windows: dist/LectureClean.vbs (no console window)    Linux: dist/lectureclean.desktop
+macOS: dist/AudioClean.app    Windows: dist/AudioClean.vbs (no console window)    Linux: dist/audioclean.desktop
 If you move the project folder, build the launcher again.
 """
 import argparse
@@ -23,7 +23,7 @@ ICON = ROOT / "assets" / "icon-1024.png"
 
 def make_icns(dst: Path):
     """PNG set to .icns with the tools that ship with macOS."""
-    iconset = DIST / "LectureClean.iconset"
+    iconset = DIST / "AudioClean.iconset"
     shutil.rmtree(iconset, ignore_errors=True)
     iconset.mkdir(parents=True)
     for size in (16, 32, 64, 128, 256, 512, 1024):
@@ -37,16 +37,16 @@ def make_icns(dst: Path):
 
 
 def build_mac() -> Path:
-    app = DIST / "LectureClean.app"
+    app = DIST / "AudioClean.app"
     shutil.rmtree(app, ignore_errors=True)
     (app / "Contents" / "MacOS").mkdir(parents=True)
     (app / "Contents" / "Resources").mkdir(parents=True)
-    make_icns(app / "Contents" / "Resources" / "LectureClean.icns")
-    plistlib.dump({"CFBundleName": "LectureClean", "CFBundleDisplayName": "LectureClean", "CFBundleIdentifier": "local.lectureclean.app",
-                   "CFBundleExecutable": "LectureClean", "CFBundleIconFile": "LectureClean", "CFBundlePackageType": "APPL",
+    make_icns(app / "Contents" / "Resources" / "AudioClean.icns")
+    plistlib.dump({"CFBundleName": "AudioClean", "CFBundleDisplayName": "AudioClean", "CFBundleIdentifier": "local.audioclean.app",
+                   "CFBundleExecutable": "AudioClean", "CFBundleIconFile": "AudioClean", "CFBundlePackageType": "APPL",
                    "CFBundleShortVersionString": "1.0", "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True},
                   (app / "Contents" / "Info.plist").open("wb"))
-    exe = app / "Contents" / "MacOS" / "LectureClean"
+    exe = app / "Contents" / "MacOS" / "AudioClean"
     # A Finder launch has a short PATH. Add the usual places so ffmpeg is found.
     exe.write_text(f'#!/bin/bash\nexport PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"\n'
                    f'cd "{ROOT}" || exit 1\nexec "{ROOT}/.venv/bin/python" "{ROOT}/app.py" "$@"\n')
@@ -55,15 +55,15 @@ def build_mac() -> Path:
 
 
 def build_windows() -> Path:
-    vbs = DIST / "LectureClean.vbs"
+    vbs = DIST / "AudioClean.vbs"
     vbs.write_text(f'Set sh = CreateObject("WScript.Shell")\r\nsh.CurrentDirectory = "{ROOT}"\r\n'
                    f'sh.Run """{ROOT}\\.venv\\Scripts\\pythonw.exe"" ""{ROOT}\\app.py""", 0, False\r\n')
     return vbs
 
 
 def build_linux() -> Path:
-    d = DIST / "lectureclean.desktop"
-    d.write_text(f"[Desktop Entry]\nType=Application\nName=LectureClean\nComment=Remove noise from lecture recordings\n"
+    d = DIST / "audioclean.desktop"
+    d.write_text(f"[Desktop Entry]\nType=Application\nName=AudioClean\nComment=Remove noise from audio recordings\n"
                  f"Exec={ROOT}/.venv/bin/python {ROOT}/app.py\nPath={ROOT}\nIcon={ICON}\nTerminal=false\nCategories=AudioVideo;Audio;\n")
     d.chmod(0o755)
     return d
@@ -96,7 +96,7 @@ def main():
             shutil.copy(out, dst)
             print("Installed", dst)
         else:
-            print("On Windows, right-click LectureClean.vbs, choose Send to, Desktop (create shortcut).")
+            print("On Windows, right-click AudioClean.vbs, choose Send to, Desktop (create shortcut).")
     return 0
 
 

@@ -1,7 +1,7 @@
 {
-  "name": "LectureClean",
-  "short_name": "LectureClean",
-  "description": "Remove noise from lecture recordings in your browser. Works offline.",
+  "name": "AudioClean",
+  "short_name": "AudioClean",
+  "description": "Remove noise from audio recordings in your browser. Works offline.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
