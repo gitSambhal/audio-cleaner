@@ -14,7 +14,7 @@ There are two versions:
 | Python 3.9 or newer | runs the setup and start scripts | python.org, or your package manager |
 | `uv` **or** Python 3.10 to 3.12 | makes the two environments. The models need Python 3.10 to 3.12. `uv` downloads the right Python for you | macOS: `brew install uv`. Windows: `winget install astral-sh.uv`. Linux: `pip install uv` |
 | `ffmpeg` and `ffprobe` in PATH | reads and writes audio | macOS: `brew install ffmpeg`. Windows: `winget install Gyan.FFmpeg`. Linux: `sudo apt install ffmpeg` |
-| About 6 GB free disk | environments (about 4 GB), models (210 MB for Quality, 2 GB more for Studio) | |
+| About 6 GB free disk | environments (about 4 GB), models (210 MB for Quality and Studio) | |
 | Internet, first run only | downloads packages and models | |
 
 ## Install and run
@@ -76,7 +76,7 @@ Shortcuts: `./lc ...` (macOS, Linux) and `lc ...` (Windows, `lc.cmd`). To run it
 
 - **macOS on Apple Silicon:** built and tested here.
 - **Linux and Windows:** the code uses no OS-specific calls (paths, folder opening, ffmpeg lookup and text encoding are handled for each OS). It was **not run** on these systems. If a package fails to install, run `python setup.py` again and read the first error.
-- **GPU:** Quality uses the GPU when PyTorch finds one (Apple GPU or NVIDIA). Studio always runs on the CPU.
+- **GPU:** Quality uses the GPU when PyTorch finds one (Apple GPU or NVIDIA). Studio uses the same model as Quality, plus a short CPU polish step.
 
 ## Troubleshooting
 
@@ -92,10 +92,10 @@ Shortcuts: `./lc ...` (macOS, Linux) and `lc ...` (Windows, `lc.cmd`). To run it
 |---|---|---|
 | Fast | DeepFilterNet3 | 45 min recording in about 4.5 min |
 | Quality | MossFormer2 SE 48k | about 6 min per hour of audio |
-| Studio | MossFormer2 SE, then SR 48k | about 3 hours per hour of audio |
+| Studio | MossFormer2 SE, then a gentle polish (second noise pass, de-esser, small presence lift) | about 8 min per hour of audio |
 
-Studio rebuilds high frequencies. It adds synthetic content, so check it with the A/B player.
-Studio needs a 2 GB model download on first use. Quality needs 210 MB.
+Studio adds no invented sound. An earlier version used a voice-restore model. It added hiss and sharp s sounds on old recordings, so I removed it.
+Studio and Quality need a 210 MB model download on first use.
 
 ## Output and strength
 
@@ -118,7 +118,7 @@ Studio needs a 2 GB model download on first use. Quality needs 210 MB.
 
 ## Pipeline
 
-decode (48 kHz mono, 60 Hz high-pass) -> denoise -> restore (Studio only) ->
+decode (48 kHz mono, 60 Hz high-pass) -> denoise -> polish (Studio only) ->
 master (light compression, two-pass loudness normalization, true-peak limit) -> analyze
 (waveforms, spectrograms, loudness).
 

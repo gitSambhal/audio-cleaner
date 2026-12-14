@@ -1,4 +1,4 @@
-"""Runs one file through decode -> denoise (-> restore) -> master -> analyze."""
+"""Runs one file through decode -> denoise (-> polish) -> master -> analyze."""
 import collections, os, shutil, subprocess, threading, time
 from pathlib import Path
 from typing import Callable
@@ -92,13 +92,9 @@ def process(job: dict, runner: Runner, report: Callable[[str, float], None]) -> 
         run_worker(runner, "cv", ["--task", "se", "--in", str(wav_in), "--out", str(wav_a), "--strength", str(s["strength"])],
                    lambda p: report("denoise", p))
     current = wav_a
-    # 3. restore (studio only)
+    # 3. polish (studio only)
     if s["mode"] == "studio":
-        if not (CHECKPOINTS / "MossFormer2_SR_48K" / "last_best_checkpoint.pt").exists() and not any(
-                (CHECKPOINTS / "MossFormer2_SR_48K").glob("*.pt")):
-            report("restore", 0.0)  # first run downloads the model
-        run_worker(runner, "cv", ["--task", "sr", "--device", "cpu", "--in", str(wav_a), "--out", str(wav_b), "--strength", "1.0"],
-                   lambda p: report("restore", p))
+        media.polish(wav_a, wav_b, dur, lambda p: report("restore", p), on_proc)
         current = wav_b
     runner.check()
 

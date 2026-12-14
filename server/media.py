@@ -114,6 +114,14 @@ def master(src: Path, dst: Path, duration: float, fmt: str, lufs: float, normali
     return stats
 
 
+POLISH = "afftdn=nr=10:nf=-55:tn=1,deesser=i=0.5:m=0.5:f=0.5,equalizer=f=3000:t=q:w=1:g=1"
+
+
+def polish(src: Path, dst: Path, duration: float, on_progress, on_proc) -> None:
+    """Studio finish: a second, gentle noise pass, a de-esser and a small presence lift. It adds no new sound."""
+    run_ffmpeg(["-i", str(src), "-af", POLISH, "-c:a", "pcm_f32le", str(dst)], duration, on_progress, on_proc)
+
+
 def convert(src: Path, dst: Path, fmt: str, duration: float, on_proc) -> None:
     """Encode an already mastered file into another format. No filters, so the loudness stays the same."""
     run_ffmpeg(["-i", str(src), "-vn"] + FORMATS[fmt][1] + [str(dst)], duration, None, on_proc)

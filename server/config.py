@@ -24,10 +24,10 @@ for d in (JOBS_DIR, OUTPUT_DIR):
 PLANS = {
     "fast":    [("prepare", "Preparing", .05), ("denoise", "Removing noise", .60), ("master", "Mastering", .25), ("analyze", "Analyzing", .10)],
     "quality": [("prepare", "Preparing", .05), ("denoise", "Removing noise", .60), ("master", "Mastering", .25), ("analyze", "Analyzing", .10)],
-    "studio":  [("prepare", "Preparing", .04), ("denoise", "Removing noise", .36), ("restore", "Restoring voice", .30), ("master", "Mastering", .20), ("analyze", "Analyzing", .10)],
+    "studio":  [("prepare", "Preparing", .04), ("denoise", "Removing noise", .58), ("restore", "Polishing voice", .08), ("master", "Mastering", .20), ("analyze", "Analyzing", .10)],
 }
 MODE_INFO = {
     "fast": "DeepFilterNet3. About 30x faster than real time.",
     "quality": "MossFormer2. Stronger noise removal, about 10x real time.",
-    "studio": "MossFormer2 plus voice restoration. Rebuilds lost high frequencies.",
+    "studio": "Quality plus a gentle polish: a second noise pass and a de-esser. Adds no invented sound.",
 }

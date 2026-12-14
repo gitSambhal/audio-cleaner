@@ -120,7 +120,7 @@ def main():
     ap = argparse.ArgumentParser(prog="lc", description="Clean noisy audio recordings. Output is MP3 (LAME V0, 48 kHz mono).")
     ap.add_argument("paths", nargs="+", help="audio files or folders")
     ap.add_argument("-m", "--mode", choices=["fast", "quality", "studio"], default="quality",
-                    help="fast: DeepFilterNet3. quality: MossFormer2 (default). studio: quality plus voice restore, very slow")
+                    help="fast: DeepFilterNet3. quality: MossFormer2 (default). studio: quality plus a gentle polish")
     ap.add_argument("-o", "--output", type=Path, default=None,
                     help=f"output folder (default: {OUTPUT_DIR}). Use 'same' to write next to each input")
     ap.add_argument("-r", "--recursive", action="store_true", help="include subfolders")

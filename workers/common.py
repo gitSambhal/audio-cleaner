@@ -74,6 +74,46 @@ def mix_dry_wet(dry, wet, strength: float, sr: int = 48000):
     return (wet * (1.0 - d) + dry * d).astype(np.float32)
 
 
+def mix_restore(base, restored, amount: float, sr: int = 48000):
+    """Blend the voice-restore output into the cleaned audio, only while someone speaks.
+
+    The restore model adds a lot of high-frequency energy, and it adds noise in the pauses.
+    So pauses keep the cleaned audio, and speech gets `amount` of the restored audio (0 to 1).
+    """
+    a = float(np.clip(amount, 0.0, 1.0))
+    m = min(len(base), len(restored))
+    base, restored = base[:m], restored[:m]
+    hop = int(0.02 * sr)
+    k = m // hop
+    if k < 2:
+        return base.astype(np.float32)
+    rms = np.sqrt((base[: k * hop].reshape(k, hop) ** 2).mean(axis=1)) + 1e-9
+    db = 20 * np.log10(rms)
+    active = (db > np.percentile(db, 90) - 30).astype(np.float32)
+    mask = np.clip(np.convolve(active, np.hanning(11) / np.hanning(11).sum(), mode="same"), 0, 1)
+    env = np.interp(np.arange(m), (np.arange(k) + 0.5) * hop, mask).astype(np.float32) * a
+    # The restore model also invents a lot of noise-like sound above about 10 kHz. It is heard as hiss.
+    # Keep only the part of the added sound below the cutoff. This keeps the rebuilt voice and drops the hiss.
+    added = _lowpass_blocks(restored - base, RESTORE_CUTOFF_HZ, sr)
+    return (base + env * added).astype(np.float32)
+
+
+RESTORE_CUTOFF_HZ = 9000
+
+
+def _lowpass_blocks(x, fc: float, sr: int):
+    """Zero-phase low-pass in 60 s blocks with a margin, so long files stay in flat memory."""
+    from scipy.signal import butter, sosfiltfilt
+    sos = butter(4, fc, "low", fs=sr, output="sos")
+    out = np.empty(len(x), dtype=np.float32)
+    blk, mar = 60 * sr, sr // 2
+    for i in range(0, len(x), blk):
+        a, b = max(0, i - mar), min(len(x), i + blk + mar)
+        y = sosfiltfilt(sos, x[a:b].astype(np.float64))
+        out[i:min(i + blk, len(x))] = y[i - a: i - a + min(blk, len(x) - i)]
+    return out
+
+
 def fail(msg: str, code: int = 2):
     print(msg, file=sys.stderr, flush=True)
     sys.exit(code)

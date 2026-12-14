@@ -28,7 +28,7 @@ const MODE_NAME = { fast: "Fast", quality: "Quality", studio: "Studio" };
 const MODES = {
   fast:    { name: "Fast",    desc: "DeepFilterNet3. Removes noise at about 30x real time.", perHour: "about 2 min per hour", tag: "Fastest" },
   quality: { name: "Quality", desc: "MossFormer2. Stronger on heavy noise and hiss.", perHour: "about 6 min per hour", tag: "Default" },
-  studio:  { name: "Studio",  desc: "Quality plus voice restoration that rebuilds lost high frequencies.", perHour: "about 3 hours per hour", tag: "Slow", warn: true },
+  studio:  { name: "Studio",  desc: "Quality plus a gentle polish: a second noise pass and a de-esser. Adds no invented sound.", perHour: "about 8 min per hour", tag: "Polished" },
 };
 
 // ---------- settings ----------
@@ -99,7 +99,7 @@ function renderModes() {
   for (const [key, m] of Object.entries(MODES)) {
     const missing = health && !health.engines[key];
     const first = health && !missing && key !== "fast" && !health.models_cached[key];
-    const tag = missing ? "Not installed" : first ? (key === "studio" ? "Downloads 2 GB first" : "Downloads 210 MB first") : m.tag;
+    const tag = missing ? "Not installed" : first ? "Downloads 210 MB first" : m.tag;
     box.append(h("button", { class: "mode", role: "radio", "aria-checked": String(prefs.mode === key), disabled: missing, onclick: () => { prefs.mode = key; store.set("mode", key); renderModes(); } },
       h("span", { class: "m-name" }, m.name, h("span", { class: `tag ${m.warn || missing ? "warn" : ""}`, text: tag })),
       h("span", { class: "m-desc", text: m.desc }),
@@ -231,7 +231,7 @@ function uploadOne(id, file, settings) {
 const lastRange = new Map();                 // job id -> last chosen range
 const pickQueue = [];
 let picker = null;
-const MODE_FACTOR = { fast: 0.04, quality: 0.1, studio: 3 };     // seconds of work for 1 second of audio
+const MODE_FACTOR = { fast: 0.04, quality: 0.1, studio: 0.13 };     // seconds of work for 1 second of audio
 function queuePick(id) { pickQueue.push(id); setTimeout(nextPick, 300); }
 function nextPick() {
   if (picker) return;
@@ -457,7 +457,7 @@ function paintSummary() {
   const running = arr.find((j) => ACTIVE.has(j.status));
   document.title = running ? `(${Math.round(prog * 100)}%) AudioClean` : "AudioClean";
 }
-const FACTOR = { fast: 0.04, quality: 0.1, studio: 3 };
+const FACTOR = { fast: 0.04, quality: 0.1, studio: 0.13 };
 function remaining(arr) {
   let s = 0, speed = null;
   for (const j of arr) if (ACTIVE.has(j.status) && j.speed) speed = j.speed;

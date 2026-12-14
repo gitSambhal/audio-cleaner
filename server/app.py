@@ -36,7 +36,7 @@ def health():
     return {
         "ffmpeg": bool(shutil.which("ffmpeg")),
         "engines": {"fast": PY_DF.exists(), "quality": PY_CV.exists(), "studio": PY_CV.exists()},
-        "models_cached": {"quality": se_ready, "studio": se_ready and sr_ready},
+        "models_cached": {"quality": se_ready, "studio": se_ready},
         "modes": MODE_INFO,
         "disk_free_gb": round(free / 1e9, 1),
     }

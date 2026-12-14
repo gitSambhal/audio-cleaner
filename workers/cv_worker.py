@@ -2,7 +2,7 @@
 import argparse, os, tempfile, warnings
 warnings.filterwarnings("ignore")
 import numpy as np, soundfile as sf
-from common import read_mono, process_chunked, mix_dry_wet, progress, fail
+from common import read_mono, process_chunked, mix_dry_wet, mix_restore, progress, fail
 
 TASKS = {
     "se": ("speech_enhancement", "MossFormer2_SE_48K"),
@@ -51,7 +51,9 @@ def main():
             os.remove(path); os.rmdir(tmp)
         except OSError:
             pass
-    sf.write(a.out, mix_dry_wet(audio, wet, a.strength), sr, subtype="FLOAT")
+    # task sr: --strength is the restore amount. Speech gets that share of the restored audio. Pauses stay clean.
+    out = mix_restore(audio, wet, a.strength) if a.task == "sr" else mix_dry_wet(audio, wet, a.strength)
+    sf.write(a.out, out, sr, subtype="FLOAT")
     progress(1.0)
 
 
