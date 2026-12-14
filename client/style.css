@@ -16,7 +16,7 @@
   --lcd1: #d9a950; --lcd2: #b9822c; --ok: #55c07a; --err: #ff7a68; --warn: #e0a23a; color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme]) {
     --bg: #1c1b19; --bg-hi: #2a2926; --panel: #2a2927; --panel2: #232220; --ink: #d9d5cc; --ink-strong: #f2efe8;
     --muted: #8f8a80; --line: #3a3834; --lip: #121110; --key1: #3b3a36; --key2: #302f2c;
     --key-shadow: 0 4px 0 var(--lip), 0 8px 14px rgba(0, 0, 0, .4);

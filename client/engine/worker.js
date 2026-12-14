@@ -4,6 +4,7 @@
 import * as dsp from "./dsp.js";
 import initDf, { df_create_default, df_get_frame_length, df_process_frame, df_set_atten_lim } from "../vendor/df/df.js";
 import { createMp3Encoder } from "../vendor/wasm-media-encoders.mjs";
+import { encodeFlac, encodeWav } from "./encode.js";
 
 const SR = dsp.SR;
 const DF_DELAY = 1440;                // samples of algorithm delay, measured against the Python build
@@ -100,7 +101,10 @@ async function run({ id, pcm, settings }) {
     prog("master", 1);
     const mp3 = addXing(await encodeMp3(audio, (v) => prog("encode", v)));
     const result = { duration: x.length / SR, out_duration: audio.length / SR, lufs_in: lv.before, lufs_out: lv.after, pauses, segs, shortened, peaks: dsp.peaks(audio), spec: dsp.spectrogram(audio, 0, Math.min(30, audio.length / SR)) };
-    send({ type: "done", id, mp3, result }, [mp3.buffer, result.spec.data.buffer]);
+    const extras = {}, want = settings.formats || ["mp3"];            // lossless copies, made from the same mastered audio
+    if (want.includes("wav")) extras.wav = encodeWav(audio, SR);
+    if (want.includes("flac")) { prog("encode", 0.98); extras.flac = encodeFlac(audio, SR); }
+    send({ type: "done", id, mp3, extras, result }, [mp3.buffer, result.spec.data.buffer, ...Object.values(extras).map((x) => x.buffer)]);
   } catch (e) {
     fail(id, /memory|alloc/i.test(String(e)) ? "OUT_OF_MEMORY" : "ENGINE_FAILED", String(e && e.message || e));
   }

@@ -10,8 +10,11 @@
 <meta name="theme-color" content="#d8d5ce">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Open+Sans:wght@400;600;800&family=VT323&display=swap">
-<script>try{var t=JSON.parse(localStorage.getItem("lc.theme"));if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var d=document.documentElement,t=JSON.parse(localStorage.getItem("lc.theme"));if(t)d.dataset.theme=t;var L=JSON.parse(localStorage.getItem("lc.layout"))||{};for(var k in L)d.dataset[k]=L[k]}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="partpicker.css">
+<link rel="stylesheet" href="controls.css">
 </head>
 <body>
 <header class="top">
@@ -19,36 +22,60 @@
   <div class="top-actions">
     <span class="led-pill" id="net-pill" title="Runs in your browser">Offline engine</span>
     <button class="key mini primary" id="btn-install" hidden>Install app</button>
-    <button class="key mini" id="btn-theme">Dark</button>
+    <span class="theme-wrap"><button class="key mini" id="btn-theme" title="Choose a theme">Theme</button></span>
   </div>
 </header>
 
 <main class="layout">
   <section class="device settings" aria-label="Settings">
-    <h2 class="label">Mode</h2>
-    <p class="hint"><b>Fast</b> (DeepFilterNet3). The browser version has one mode. Use the desktop app for Quality and Studio.</p>
+    <div class="set-head"><h2 class="label">Settings</h2></div>
+    <div class="presets" id="presets"></div>
 
-    <div class="field">
-      <label for="strength" class="label">Noise strength <output id="strength-out" class="lcd-mini">100%</output></label>
-      <input type="range" id="strength" min="30" max="100" value="100" step="5">
-      <small>Keep 100% for the cleanest result. Lower values bring back some original voice, only while someone speaks.</small>
-    </div>
+    <details class="sec" data-sec="engine" open>
+      <summary><span class="label">Engine</span><span class="sum" data-sum="engine"></span></summary>
+      <div class="sec-body">
+        <p class="hint"><b>Fast</b> (DeepFilterNet3). The browser version has one mode. Use the desktop app for Quality and Studio.</p>
+        <div class="field">
+          <label for="strength" class="label">Noise strength <output id="strength-out" class="lcd-mini">100%</output></label>
+          <input type="range" id="strength" min="30" max="100" value="100" step="5">
+          <small>Keep 100% for the cleanest result. Lower values bring back some original voice, only while someone speaks.</small>
+        </div>
+      </div>
+    </details>
 
-    <div class="field">
-      <span class="label" id="lufs-label">Loudness</span>
-      <div class="seg" id="lufs" role="radiogroup" aria-labelledby="lufs-label"></div>
-    </div>
+    <details class="sec" data-sec="level" open>
+      <summary><span class="label">Loudness</span><span class="sum" data-sum="level"></span></summary>
+      <div class="sec-body"><div class="field"><div class="seg" id="lufs" role="radiogroup" aria-label="Loudness"></div></div></div>
+    </details>
 
-    <div class="field">
-      <span class="label">Pauses</span>
-      <button class="key wide" id="shorten" role="switch" aria-checked="false">Shorten long pauses</button>
-      <small>Pauses over 0.7 s become 0.4 s. The MP3 gets shorter.</small>
-    </div>
+    <details class="sec" data-sec="pauses" open>
+      <summary><span class="label">Pauses</span><span class="sum" data-sum="pauses"></span></summary>
+      <div class="sec-body">
+        <div class="field">
+          <button class="key wide" id="shorten" role="switch" aria-checked="false">Shorten long pauses</button>
+          <small>Pauses over 0.7 s become 0.4 s. The MP3 gets shorter.</small>
+        </div>
+      </div>
+    </details>
 
-    <div class="out-note"><span class="label">Output</span><b>MP3</b><small>LAME VBR V0, 48 kHz mono</small></div>
+    <details class="sec" data-sec="scope" open>
+      <summary><span class="label">What to process</span><span class="sum" data-sum="scope"></span></summary>
+      <div class="sec-body">
+        <div class="field">
+          <div class="seg" id="scope" role="radiogroup" aria-label="What to process"></div>
+          <small id="scope-hint"></small>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec" data-sec="output" open>
+      <summary><span class="label">Save as</span><span class="sum" data-sum="output"></span></summary>
+      <div class="sec-body"><div class="field"><div class="fmts" id="formats" role="group" aria-label="Output formats"></div><small></small></div></div>
+    </details>
   </section>
 
   <section class="work">
+    <div id="plan" class="device plan" aria-label="Settings for new files"><span class="label">New files use</span><div class="plan-chips"></div><button class="key mini" id="plan-edit" title="Go to the settings">Edit settings</button></div>
     <div id="drop" class="lcd drop" tabindex="0" role="button" aria-label="Add audio files">
       <div class="lcd-bar"><span>INPUT · READY</span><span id="drop-clock">00:00</span></div>
       <div class="drop-title">DROP AUDIO FILES HERE<i class="cursor"></i></div>

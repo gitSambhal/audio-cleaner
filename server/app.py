@@ -49,7 +49,7 @@ def list_jobs():
 
 
 @app.post("/api/jobs", dependencies=[Depends(guard)])
-async def create_jobs(files: list[UploadFile] = File(...), settings: str = Form("{}")):
+async def create_jobs(files: list[UploadFile] = File(...), settings: str = Form("{}"), hold: bool = Form(False)):
     try:
         st = Settings(**json.loads(settings)).model_dump()
     except Exception as e:
@@ -77,7 +77,7 @@ async def create_jobs(files: list[UploadFile] = File(...), settings: str = Form(
             continue
         try:
             info = await asyncio.to_thread(media.probe, dst)
-            created.append(m.add(name, dst, size, st, jid, info=info))
+            created.append(m.add(name, dst, size, st, jid, info=info, hold=hold))
         except media.MediaError as e:
             created.append(m.add(name, dst, size, st, jid, error={"code": e.code, "message": e.message, "hint": e.hint, "retryable": False}))
     return [m.public(j) for j in created]
@@ -132,6 +132,92 @@ async def sample_existing(jid: str, request: Request):
         raise HTTPException(404, "The uploaded copy is gone.")
     made = await asyncio.to_thread(mgr().add_sample_group, j["name"], src, {"duration": j["duration"]}, j["settings"], length)
     return [mgr().public(x) for x in made]
+
+
+MODES = ("fast", "quality", "studio")
+
+
+def _modes(raw) -> list:
+    out = [m for m in MODES if m in (raw or [])]
+    if not out:
+        raise HTTPException(422, "Choose at least one mode.")
+    return out
+
+
+@app.get("/api/jobs/{jid}/overview")
+async def overview(jid: str, start: float = 0.0, end: float = 0.0, n: int = 1200):
+    """Peak envelope of the uploaded file (or a window of it) for the part picker."""
+    j = _job(jid)
+    src = Path(j["src"])
+    if not src.exists():
+        raise HTTPException(404, "The uploaded copy is gone.")
+    dur = j["duration"]
+    end = dur if end <= 0 else min(end, dur)
+    start = min(max(start, 0.0), max(end - 0.5, 0.0))
+    n = min(max(n, 100), 3000)
+    full = start == 0 and end >= dur - 0.01
+    cache = Path(j["dir"]) / f"overview_{n}.json"
+    if full and cache.exists():
+        return {"start": 0, "end": dur, "peaks": json.loads(cache.read_text())}
+    pk = await asyncio.to_thread(media.overview, src, start, end, n)
+    if full:
+        cache.write_text(json.dumps(pk))
+    return {"start": start, "end": end, "peaks": pk}
+
+
+@app.post("/api/jobs/{jid}/part", dependencies=[Depends(guard)])
+async def make_part(jid: str, request: Request):
+    """Cut a time range from an uploaded file and queue it. One run for each chosen mode."""
+    j = _job(jid)
+    try:
+        body = await request.json()
+        start, end = float(body["start"]), float(body["end"])
+    except Exception:
+        raise HTTPException(422, "Send start and end in seconds.")
+    dur = j["duration"]
+    start, end = max(0.0, start), min(dur, end)
+    if end - start < 1.0:
+        raise HTTPException(422, "Choose at least 1 second.")
+    try:
+        st = Settings(**{**j["settings"], **(body.get("settings") or {})}).model_dump()
+    except Exception as e:
+        raise HTTPException(422, f"Invalid settings: {e}")
+    src = Path(j["src"])
+    if not src.exists():
+        raise HTTPException(404, "The uploaded copy is gone.")
+    try:
+        made = await asyncio.to_thread(mgr().add_group, j["name"], src, dur, st, start, end - start, _modes(body.get("modes")), "part")
+    except media.MediaError as e:
+        raise HTTPException(500, e.message)
+    return [mgr().public(x) for x in made]
+
+
+@app.post("/api/groups/{gid}/run", dependencies=[Depends(guard)])
+async def group_run(gid: str, request: Request):
+    """Run the same clip again with new settings or other modes. Results join the same group."""
+    body = await request.json()
+    members = [x for x in mgr().jobs.values() if x.get("group") == gid]
+    if not members:
+        raise HTTPException(404, "Unknown group")
+    try:
+        st = Settings(**{**members[-1]["settings"], **(body.get("settings") or {})}).model_dump()
+        made = await asyncio.to_thread(mgr().add_run, gid, st, _modes(body.get("modes")))
+    except media.MediaError as e:
+        raise HTTPException(404, e.message)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(422, f"Invalid settings: {e}")
+    return [mgr().public(x) for x in made]
+
+
+@app.post("/api/jobs/{jid}/start", dependencies=[Depends(guard)])
+def start_job(jid: str, request: Request = None):
+    j = _job(jid)
+    if j["status"] != "ready":
+        raise HTTPException(409, "This file is not waiting to start.")
+    mgr().start(jid)
+    return {"ok": True}
 
 
 @app.post("/api/jobs/{jid}/cancel", dependencies=[Depends(guard)])
@@ -193,11 +279,16 @@ def audio(jid: str, which: str):
 
 
 @app.get("/api/jobs/{jid}/download")
-def download(jid: str):
+def download(jid: str, fmt: str = ""):
     j = _job(jid)
-    if not j.get("result"):
+    r = j.get("result")
+    if not r:
         raise HTTPException(404)
-    p = Path(j["result"]["out_path"])
+    p = Path((r.get("file_paths") or {}).get(fmt) or r["out_path"]) if fmt else Path(r["out_path"])
+    if fmt and fmt not in (r.get("file_paths") or {}):
+        raise HTTPException(404, "That format was not saved for this file")
+    if not p.exists():
+        raise HTTPException(404, "File is gone")
     return FileResponse(p, filename=p.name)
 
 
@@ -245,7 +336,9 @@ def download_all():
     zp = DATA / "all_clean.zip"
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED) as z:
         for j in done:
-            z.write(j["result"]["out_path"], Path(j["result"]["out_path"]).name)
+            for path in (j["result"].get("file_paths") or {"x": j["result"]["out_path"]}).values():
+                if Path(path).exists():
+                    z.write(path, Path(path).name)
     return FileResponse(zp, filename="AudioClean_all.zip")
 
 

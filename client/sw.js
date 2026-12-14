@@ -1,11 +1,11 @@
 // Service worker: makes the browser version work with no network after the first visit.
 // App files: show the cached copy at once and refresh it in the background. The 12 MB engine: cache first (it never changes).
 // Fonts from Google: cached the first time. Offline, the page falls back to system fonts if they were never loaded.
-const VERSION = "lc-v2";
+const VERSION = "lc-v7";
 const FONTS = "lc-fonts";
 const SHELL = [
-  "./", "index.html", "style.css", "app.js", "abplayer.js", "manifest.webmanifest",
-  "engine/dsp.js", "engine/worker.js",
+  "./", "index.html", "style.css", "themes.css", "themes.js", "partpicker.css", "partpicker.js", "controls.css", "controls.js", "app.js", "abplayer.js", "manifest.webmanifest",
+  "engine/dsp.js", "engine/encode.js", "engine/worker.js",
   "vendor/df/df.js", "vendor/df/df_bg.wasm.gz", "vendor/wasm-media-encoders.mjs",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png",
 ];

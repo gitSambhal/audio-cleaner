@@ -11,9 +11,10 @@ FFPROBE = shutil.which("ffprobe") or "ffprobe"
 
 FORMATS = {
     "flac": ("flac", ["-c:a", "flac", "-sample_fmt", "s32"]),
-    "wav": ("wav", ["-c:a", "pcm_s24le"]),
+    "wav": ("wav", ["-c:a", "pcm_s16le"]),
     "mp3": ("mp3", ["-c:a", "libmp3lame", "-q:a", "0"]),
-    "m4a": ("m4a", ["-c:a", "aac", "-b:a", "256k"]),
+    "m4a": ("m4a", ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]),
+    "opus": ("opus", ["-c:a", "libopus", "-b:a", "96k", "-vbr", "on"]),
 }
 
 
@@ -113,6 +114,11 @@ def master(src: Path, dst: Path, duration: float, fmt: str, lufs: float, normali
     return stats
 
 
+def convert(src: Path, dst: Path, fmt: str, duration: float, on_proc) -> None:
+    """Encode an already mastered file into another format. No filters, so the loudness stays the same."""
+    run_ffmpeg(["-i", str(src), "-vn"] + FORMATS[fmt][1] + [str(dst)], duration, None, on_proc)
+
+
 def loudness_of(path: Path, duration: float, on_proc=None) -> Optional[float]:
     try:
         return float(measure_loudness(path, duration, on_proc)["input_i"])
@@ -136,6 +142,33 @@ def peaks(path: Path, buckets: int = 900) -> list:
                 if len(seg):
                     out.append(round(float(seg.max()), 3))
     return out[:buckets]
+
+
+def overview(src: Path, start: float, end: float, n: int = 1200, sr: int = 4000) -> list:
+    """Peak envelope of a time window of any audio file. Streams through ffmpeg, so memory stays flat."""
+    length = max(end - start, 0.05)
+    per = max(int(length * sr) // n, 1)
+    cmd = [FFMPEG, "-v", "error", "-nostdin", "-ss", f"{max(start, 0):.3f}", "-t", f"{length:.3f}", "-i", str(src),
+           "-vn", "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    out, carry = [], np.zeros(0, dtype=np.int16)
+    try:
+        while True:
+            raw = p.stdout.read(per * 2 * 64)
+            if not raw:
+                break
+            x = np.concatenate([carry, np.frombuffer(raw[: len(raw) // 2 * 2], dtype=np.int16)])
+            k = len(x) // per
+            if k:
+                out.extend(np.abs(x[: k * per].astype(np.int32)).reshape(k, per).max(axis=1).tolist())
+            carry = x[k * per:]
+    finally:
+        p.stdout.close()
+        p.wait()
+    if len(carry):
+        out.append(int(np.abs(carry.astype(np.int32)).max()))
+    out = out[:n]
+    return [round(v / 32768, 4) for v in out]
 
 
 def spectrogram(src: Path, dst: Path, start: float, length: float, on_proc=None) -> None:

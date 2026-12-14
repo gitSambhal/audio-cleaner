@@ -1,4 +1,7 @@
 // AudioClean front end. No build step. Talks to the local FastAPI server.
+import { initThemes } from "/themes.js";
+import { openPartPicker } from "/partpicker.js";
+import { enhanceSelect, initSections, setSummary, flashSettings, renderPlan, initPresets, initFormats } from "/controls.js";
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, props = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -29,12 +32,22 @@ const MODES = {
 };
 
 // ---------- settings ----------
+let onPref = () => {};                       // runs after every saved setting. It repaints the summary.
 const store = {
   get(k, d) { try { const v = localStorage.getItem("lc." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem("lc." + k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem("lc." + k, JSON.stringify(v)); } catch {} onPref(); },
 };
-const prefs = { sample: store.get("sample", false), sampleLen: store.get("sampleLen", 60), shorten: store.get("shorten", false), mode: store.get("mode", "quality"), strength: store.get("strength", 100), lufs: store.get("lufs", "-16"), sound: store.get("sound", true) };
-const currentSettings = () => ({ mode: prefs.mode, strength: prefs.strength / 100, format: "mp3", normalize: prefs.lufs !== "off", shorten_pauses: prefs.shorten, lufs: prefs.lufs === "off" ? -16 : Number(prefs.lufs) });
+const prefs = { scope: store.get("scope", store.get("sample", false) ? "sample" : "whole"), sampleLen: store.get("sampleLen", 60), shorten: store.get("shorten", false), mode: store.get("mode", "quality"), strength: store.get("strength", 100), lufs: store.get("lufs", "-16"), sound: store.get("sound", true), formats: store.get("formats", ["mp3"]) };
+const currentSettings = () => ({ mode: prefs.mode, strength: prefs.strength / 100, format: prefs.formats[0], formats: prefs.formats, normalize: prefs.lufs !== "off", shorten_pauses: prefs.shorten, lufs: prefs.lufs === "off" ? -16 : Number(prefs.lufs) });
+
+// The saved files of a finished job. Old results have no list, so fall back to the main file.
+const filesOf = (r) => r.files || [{ fmt: r.format, name: r.out_name, size: r.out_size }];
+const dlLinks = (id, r, cls = "key mini") => {
+  const fs = filesOf(r);
+  return fs.length === 1
+    ? [h("a", { class: cls, href: `/api/jobs/${id}/download`, download: fs[0].name, title: `Download ${fs[0].fmt.toUpperCase()}` }, cls.includes("mini") && !cls.includes("primary") ? "Download" : "Download")]
+    : fs.map((f) => h("a", { class: cls, href: `/api/jobs/${id}/download?fmt=${f.fmt}`, download: f.name, title: `${f.name} (${fmtSize(f.size)})` }, f.fmt.toUpperCase()));
+};
 
 // ---------- api ----------
 async function api(method, path, body) {
@@ -105,23 +118,52 @@ function bindSettings() {
   const paintShorten = () => sh.setAttribute("aria-checked", String(prefs.shorten));
   sh.onclick = () => { prefs.shorten = !prefs.shorten; store.set("shorten", prefs.shorten); paintShorten(); };
   paintShorten();
-  const sm = $("#sample-mode"), sl = $("#sample-len");
-  const paintSample = () => {
-    sm.setAttribute("aria-checked", String(prefs.sample));
-    sl.replaceChildren(...[30, 60, 90].map((n) => h("button", { class: "key", role: "radio", "aria-checked": String(prefs.sampleLen === n), onclick: () => { prefs.sampleLen = n; store.set("sampleLen", n); paintSample(); } }, `${n} s`)));
-    sl.hidden = !prefs.sample;
+  const sc = $("#scope"), sl = $("#sample-len");
+  const SCOPES = [["whole", "Whole file", "Clean each file from start to end."], ["sample", "Sample", "Cut a clip from the middle of each file and run Fast, Quality and Studio. Then compare them."], ["part", "Pick a part", "Choose a start and end on the waveform. Only that part is processed and saved."]];
+  const paintScope = () => {
+    sc.replaceChildren(...SCOPES.map(([v, label]) => h("button", { class: "key", role: "radio", "aria-checked": String(prefs.scope === v), onclick: () => { prefs.scope = v; store.set("scope", v); paintScope(); } }, label)));
+    sl.replaceChildren(...[30, 60, 90].map((n) => h("button", { class: "key", role: "radio", "aria-checked": String(prefs.sampleLen === n), onclick: () => { prefs.sampleLen = n; store.set("sampleLen", n); paintScope(); } }, `${n} s`)));
+    sl.hidden = prefs.scope !== "sample";
+    $("#scope-hint").textContent = SCOPES.find((x) => x[0] === prefs.scope)[2];
   };
-  sm.onclick = () => { prefs.sample = !prefs.sample; store.set("sample", prefs.sample); paintSample(); };
-  paintSample();
+  paintScope();
+  // ---- apply a full set of settings (presets and reset), then repaint every control
+  const applySettings = (v) => {
+    if (v.mode && (!health || health.engines[v.mode])) prefs.mode = v.mode;
+    if (v.strength != null) prefs.strength = v.strength;
+    if (v.lufs != null) prefs.lufs = v.lufs;
+    if (v.shorten != null) prefs.shorten = v.shorten;
+    for (const k of ["mode", "strength", "lufs", "shorten"]) store.set(k, prefs[k]);
+    s.value = prefs.strength; so.textContent = `${prefs.strength}%`;
+    renderModes(); paintSeg(); paintShorten();
+  };
+  const levelText = () => (prefs.lufs === "off" ? "Original level" : `${prefs.lufs} LUFS`);
+  const scopeText = () => ({ whole: "Whole file", sample: `Sample ${prefs.sampleLen} s`, part: "Pick a part" }[prefs.scope]);
+  let presets = null;
+  onPref = () => {
+    renderPlan($("#plan"), [`${MODE_NAME[prefs.mode]} mode`, `${prefs.strength}% noise removal`, levelText(), prefs.shorten ? "Shorter pauses" : "Pauses kept", scopeText(), "Save " + prefs.formats.map((f) => f.toUpperCase()).join(" + ")]);
+    setSummary("engine", `${MODE_NAME[prefs.mode]} · ${prefs.strength}%`); setSummary("level", levelText()); setSummary("pauses", prefs.shorten ? "Shortened" : "Kept"); setSummary("scope", scopeText()); setSummary("output", prefs.formats.map((f) => f.toUpperCase()).join(", "));
+    presets?.refresh();
+  };
+  presets = initPresets({
+    box: $("#presets"), fields: ["mode", "strength", "lufs", "shorten"], defaults: { mode: "quality", strength: 100, lufs: "-16", shorten: false },
+    builtin: [
+      { id: "default", name: "Default", values: { mode: "quality", strength: 100, lufs: "-16", shorten: false } },
+      { id: "lecture", name: "Lecture, shorter pauses", values: { mode: "quality", strength: 100, lufs: "-16", shorten: true } },
+      { id: "quick", name: "Quick draft (Fast)", values: { mode: "fast", strength: 100, lufs: "-16", shorten: false } },
+      { id: "gentle", name: "Gentle, keep room feel", values: { mode: "quality", strength: 70, lufs: "-19", shorten: false } },
+      { id: "loud", name: "Loud, for social video", values: { mode: "quality", strength: 100, lufs: "-14", shorten: false } },
+      { id: "best", name: "Best quality (slow)", values: { mode: "studio", strength: 100, lufs: "-16", shorten: false } },
+    ],
+    get: () => ({ mode: prefs.mode, strength: prefs.strength, lufs: prefs.lufs, shorten: prefs.shorten }), apply: applySettings,
+  });
+  initFormats($("#formats"), { allowed: ["mp3", "m4a", "flac", "wav", "opus"], get: () => prefs.formats, set: (v) => { prefs.formats = v; store.set("formats", v); } });
+  initSections(); $("#plan-edit").onclick = flashSettings; onPref();
   const snd = $("#btn-sound");
   const paintSound = () => { snd.textContent = prefs.sound ? "Sound on" : "Sound off"; snd.setAttribute("aria-pressed", String(prefs.sound)); };
   snd.onclick = () => { prefs.sound = !prefs.sound; store.set("sound", prefs.sound); paintSound(); if (prefs.sound) chime(); };
   paintSound();
-  const th = $("#btn-theme");
-  const isDark = () => (document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
-  const paintTheme = () => { th.textContent = isDark() ? "Light" : "Dark"; };
-  th.onclick = () => { const t = isDark() ? "light" : "dark"; document.documentElement.dataset.theme = t; store.set("theme", t); paintTheme(); if (P) drawWave(); };
-  paintTheme();
+  initThemes($("#btn-theme"), () => { if (P) drawWave(); });
   const clock = () => { const d = new Date(); $("#drop-clock").textContent = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   clock(); setInterval(clock, 30000);
   $("#btn-open-out").onclick = () => api("POST", "/api/open-output");
@@ -153,10 +195,10 @@ function addFiles(files) {
   if (health && health.disk_free_gb < 2) toast("warn", "Low disk space.", `${health.disk_free_gb} GB free. Long files can need several GB.`);
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
   const settings = currentSettings();
-  toast("ok", `Adding ${files.length} file${files.length > 1 ? "s" : ""}`, prefs.sample ? `Sample test: ${prefs.sampleLen} s in all modes` : `${MODE_NAME[settings.mode]} mode`, 2500);
+  toast("ok", `Adding ${files.length} file${files.length > 1 ? "s" : ""}`, prefs.scope === "sample" ? `Sample test: ${prefs.sampleLen} s in all modes` : prefs.scope === "part" ? "Choose a part for each file" : `${MODE_NAME[settings.mode]} mode`, 2500);
   for (const f of files) {
     const id = "up" + Math.random().toString(36).slice(2, 8);
-    uploads.set(id, { id, name: f.name, size: f.size, pct: 0, settings, status: "uploading", sample: prefs.sample, sampleLen: prefs.sampleLen });
+    uploads.set(id, { id, name: f.name, size: f.size, pct: 0, settings, status: "uploading", sample: prefs.scope === "sample", part: prefs.scope === "part", sampleLen: prefs.sampleLen });
     paint();
     uploadChain = uploadChain.then(() => uploadOne(id, f, settings));
   }
@@ -167,6 +209,7 @@ function uploadOne(id, file, settings) {
     const fd = new FormData();
     fd.append("settings", JSON.stringify(settings));
     if (up.sample) fd.append("length", String(up.sampleLen));
+    if (up.part) fd.append("hold", "true");
     fd.append("files", file, file.name);
     const xhr = new XMLHttpRequest();
     xhr.open("POST", up.sample ? "/api/samples" : "/api/jobs");
@@ -177,10 +220,45 @@ function uploadOne(id, file, settings) {
     xhr.ontimeout = () => fail("The upload timed out.");
     xhr.onload = () => {
       if (xhr.status !== 200) return fail(`The server refused the file (${xhr.status}).`);
-      try { JSON.parse(xhr.responseText).forEach((j) => jobs.set(j.id, j)); } catch {}
+      try { JSON.parse(xhr.responseText).forEach((j) => { jobs.set(j.id, j); if (j.status === "ready") queuePick(j.id); }); } catch {}
       uploads.delete(id); paint(); resolve();
     };
     xhr.send(fd);
+  });
+}
+
+// ---------- part picker ----------
+const lastRange = new Map();                 // job id -> last chosen range
+const pickQueue = [];
+let picker = null;
+const MODE_FACTOR = { fast: 0.04, quality: 0.1, studio: 3 };     // seconds of work for 1 second of audio
+function queuePick(id) { pickQueue.push(id); setTimeout(nextPick, 300); }
+function nextPick() {
+  if (picker) return;
+  const id = pickQueue.shift();
+  if (id) openPicker(id);
+}
+function openPicker(id) {
+  const j = jobs.get(id);
+  if (!j || picker) return;
+  const modes = new Set([prefs.mode]);
+  const chips = h("div", { class: "pp-modes" }, h("span", { class: "label", text: "Modes" }));
+  const paintModes = () => { chips.replaceChildren(chips.firstChild, ...Object.entries(MODES).filter(([k]) => !health || health.engines[k]).map(([k, m]) => h("button", { class: "key mini", role: "checkbox", "aria-checked": String(modes.has(k)),
+    onclick: () => { if (modes.has(k) && modes.size > 1) modes.delete(k); else modes.add(k); paintModes(); picker?.refresh(); } }, m.name))); };
+  paintModes();
+  picker = openPartPicker({
+    title: j.name, sub: `${fmtTime(j.duration)} in total. Choose the part to process.`, duration: j.duration,
+    audio: `/api/jobs/${id}/audio/original`,
+    peaks: async (a, b, n) => (await (await fetch(`/api/jobs/${id}/overview?start=${a}&end=${b}&n=${n}`)).json()).peaks,
+    initial: lastRange.get(id) || null, extra: chips, confirmLabel: "Process part",
+    estimate: (len) => `About ${fmtTime(len * [...modes].reduce((s, m) => s + MODE_FACTOR[m], 0))} to process`,
+    secondary: j.status === "ready" ? { label: "Process whole file", onClick: () => api("POST", `/api/jobs/${id}/start`) } : null,
+    onClose: () => { picker = null; setTimeout(nextPick, 200); },
+    onConfirm: async ({ start, end }) => {
+      lastRange.set(id, { start, end });
+      await api("POST", `/api/jobs/${id}/part`, { start, end, modes: [...modes], settings: currentSettings() });
+      toast("ok", "Part added", `${fmtTime(start)} to ${fmtTime(end)} in ${[...modes].map((m) => MODE_NAME[m]).join(", ")}`, 3500);
+    },
   });
 }
 
@@ -196,7 +274,7 @@ function groupsOf() {                         // sample jobs share a group id. T
     m.get(j.group).jobs.push(j);
   }
   const ORDER = { fast: 0, quality: 1, studio: 2 };
-  for (const g of m.values()) g.jobs.sort((a, b) => ORDER[a.settings.mode] - ORDER[b.settings.mode]);
+  for (const g of m.values()) g.jobs.sort((a, b) => ((a.run || 1) - (b.run || 1)) || (ORDER[a.settings.mode] - ORDER[b.settings.mode]));
   return [...m.values()];
 }
 
@@ -220,8 +298,12 @@ function upsertCard(it) {
   it.isGroup ? patchGroup(el, it) : patchCard(el, it);
 }
 
+const rerun = new Map();                       // group id -> modes chosen for the next run
+const tagOf = (j) => `${Math.round(j.settings.strength * 100)}% · ${j.settings.normalize ? j.settings.lufs + " LUFS" : "no level"}`;
+function rebuildGroup(gid) { const el = cardFor("g_" + gid); if (el) el.dataset.key = ""; paint(); }
 function buildGroup(el, g) {
   const busy = g.jobs.some(isBusy), doneN = g.jobs.filter((j) => j.status === "done").length;
+  const kind = g.info.kind || "sample", multi = new Set(g.jobs.map((j) => j.run || 1)).size > 1;
   el.className = `card group ${doneN === g.jobs.length ? "done" : ""}`;
   const rows = g.jobs.map((j) => {
     const mode = j.settings.mode, st = j.status;
@@ -231,17 +313,33 @@ function buildGroup(el, g) {
     else if (st === "queued") mid = h("span", { class: "result", text: "Waiting in the queue" });
     else mid = h("span", { class: "gmid" }, bar(), h("span", { class: "result", "data-r": "gl" }));
     return h("div", { class: "grow", "data-job": j.id },
-      h("b", { class: "gmode", text: MODE_NAME[mode] }), mid,
+      h("b", { class: "gmode" }, MODE_NAME[mode], h("small", { text: (multi ? `Run ${j.run || 1} · ` : "") + tagOf(j) })), mid,
       h("span", { class: `chip ${st === "done" ? "ok" : st === "error" ? "err" : ACTIVE.has(st) ? "run" : ""}`, text: st === "done" ? "Done" : st === "error" ? "Failed" : st === "queued" ? "Queued" : st === "canceled" ? "Canceled" : (j.stage_label || st) }),
-      st === "done" ? h("button", { class: "key mini", title: `Use ${MODE_NAME[mode]} for full files`, onclick: () => { prefs.mode = mode; store.set("mode", mode); renderModes(); toast("ok", `${MODE_NAME[mode]} mode selected`, "New files use this mode.", 3500); } }, "Use") : h("span", {}));
+      st === "done" ? h("span", { class: "gact" },
+        h("button", { class: "key mini", title: `Use ${MODE_NAME[mode]} for full files`, onclick: () => { prefs.mode = mode; store.set("mode", mode); renderModes(); toast("ok", `${MODE_NAME[mode]} mode selected`, "New files use this mode.", 3500); } }, "Use"),
+        kind === "part" ? h("span", { class: "dl-group" }, filesOf(j.result).length > 1 ? "Save" : null, ...(filesOf(j.result).length > 1 ? dlLinks(j.id, j.result) : [h("a", { class: "key mini", href: `/api/jobs/${j.id}/download`, download: j.result.out_name, title: "Download this part" }, "Save")])) : null) : h("span", {}));
   });
+  const modesUsed = [...new Set(g.jobs.map((j) => MODE_NAME[j.settings.mode]))].join(", ");
+  const panel = rerun.has(g.gid) ? (() => {
+    const set = rerun.get(g.gid);
+    return h("div", { class: "rerun" },
+      h("span", { class: "label", text: "Run again" }),
+      h("div", { class: "pp-modes" }, ...Object.entries(MODES).filter(([k]) => !health || health.engines[k]).map(([k, m]) => h("button", { class: "key mini", role: "checkbox", "aria-checked": String(set.has(k)),
+        onclick: () => { if (set.has(k) && set.size > 1) set.delete(k); else set.add(k); rebuildGroup(g.gid); } }, m.name))),
+      h("small", { text: `Uses noise strength ${prefs.strength}% and loudness ${prefs.lufs === "off" ? "off" : prefs.lufs + " LUFS"} from the left panel. Change them there first.` }),
+      h("div", { class: "actions" },
+        h("button", { class: "key mini primary", onclick: async () => { await api("POST", `/api/groups/${g.gid}/run`, { modes: [...set], settings: currentSettings() }); rerun.delete(g.gid); toast("ok", "Run added", [...set].map((m) => MODE_NAME[m]).join(", "), 3000); } }, "Start"),
+        h("button", { class: "key mini", onclick: () => { rerun.delete(g.gid); rebuildGroup(g.gid); } }, "Cancel")));
+  })() : null;
   el.replaceChildren(
     h("div", { class: "card-head" },
-      h("div", {}, h("div", { class: "name" }, h("span", { class: "tag-s", text: "SAMPLE" }), g.info.name), h("div", { class: "meta", text: `${fmtTime(g.info.length)} from ${fmtTime(g.info.start)}  ·  Fast, Quality and Studio` })),
+      h("div", {}, h("div", { class: "name" }, h("span", { class: "tag-s", text: kind === "part" ? "PART" : "SAMPLE" }), g.info.name),
+        h("div", { class: "meta", text: `${fmtTime(g.info.length)} from ${fmtTime(g.info.start)}  ·  ${modesUsed}${kind === "part" ? "  ·  saved in the output folder" : ""}` })),
       h("span", { class: `chip ${doneN === g.jobs.length ? "ok" : busy ? "run" : ""}`, text: `${doneN} of ${g.jobs.length} done` })),
-    ...rows,
+    ...rows, ...(panel ? [panel] : []),
     h("div", { class: "actions" },
-      h("button", { class: "key mini primary", disabled: !doneN, onclick: () => openGroupCompare(g.gid) }, "Compare modes"),
+      h("button", { class: "key mini primary", disabled: !doneN, onclick: () => openGroupCompare(g.gid) }, "Compare"),
+      h("button", { class: "key mini", disabled: !!panel, title: "Run this clip again with the current settings", onclick: () => { rerun.set(g.gid, new Set([g.jobs[g.jobs.length - 1].settings.mode])); rebuildGroup(g.gid); } }, "Run again"),
       busy ? h("button", { class: "key mini", onclick: () => g.jobs.forEach((j) => api("POST", `/api/jobs/${j.id}/cancel`)) }, "Cancel") : null,
       h("button", { class: "key mini", onclick: () => g.jobs.forEach((j) => api("DELETE", `/api/jobs/${j.id}`)) }, "Remove")));
 }
@@ -263,6 +361,12 @@ function buildCard(el, it) {
   const parts = [head];
   if (st === "uploading") {
     parts.push(bar(), h("div", { class: "progress-line" }, h("span", { "data-r": "l1" }), h("span", {})));
+  } else if (st === "ready") {
+    parts.push(h("div", { class: "progress-line" }, h("span", { text: "Waiting for you. Choose the part to process, or process the whole file." })),
+      h("div", { class: "actions" },
+        h("button", { class: "key mini primary", onclick: () => openPicker(it.id) }, "Choose a part"),
+        h("button", { class: "key mini", onclick: () => api("POST", `/api/jobs/${it.id}/start`) }, "Process whole file"),
+        h("button", { class: "key mini", onclick: () => api("DELETE", `/api/jobs/${it.id}`) }, "Remove")));
   } else if (st === "queued") {
     parts.push(h("div", { class: "progress-line" }, h("span", { text: "Waiting for the files before it to finish." })), h("div", { class: "actions" }, h("button", { class: "key mini", onclick: () => api("POST", `/api/jobs/${it.id}/cancel`) }, "Cancel")));
   } else if (ACTIVE.has(st)) {
@@ -273,12 +377,13 @@ function buildCard(el, it) {
     parts.push(h("div", { class: "result" },
       h("span", {}, "Loudness ", h("b", { text: `${fmt1(r.lufs_in)} to ${fmt1(r.lufs_out)} LUFS` })),
       h("span", {}, "Took ", h("b", { text: fmtTime(r.seconds) })),
-      h("span", {}, h("b", { text: r.out_name }), ` (${fmtSize(r.out_size)})`)),
+      h("span", {}, h("b", { text: r.out_name }), ` (${filesOf(r).map((f) => `${f.fmt.toUpperCase()} ${fmtSize(f.size)}`).join(", ")})`)),
       h("div", { class: "actions" },
         h("button", { class: "key mini primary", onclick: () => openJobCompare(it.id) }, "Compare before and after"),
-        h("a", { class: "key mini", href: `/api/jobs/${it.id}/download`, download: r.out_name }, "Download"),
+        filesOf(r).length > 1 ? h("span", { class: "dl-group" }, h("span", { class: "label", text: "Download" }), ...dlLinks(it.id, r)) : dlLinks(it.id, r)[0],
         h("button", { class: "key mini", onclick: () => api("POST", `/api/jobs/${it.id}/reveal`) }, "Show in Finder"),
         retryControls(it, "Reprocess"),
+        h("button", { class: "key mini", title: "Choose a part of this file and process only that", onclick: () => openPicker(it.id) }, "Process a part"),
         h("button", { class: "key mini", title: "Cut a clip and run it in all modes", onclick: () => api("POST", `/api/jobs/${it.id}/sample`, { length: prefs.sampleLen }).then(() => toast("ok", "Sample test started", `${prefs.sampleLen} s in all modes`, 3000)) }, "Sample all modes"),
         h("button", { class: "key mini", onclick: () => api("DELETE", `/api/jobs/${it.id}`) }, "Remove")));
   } else if (st === "error" || st === "canceled") {
@@ -300,8 +405,10 @@ const fmt1 = (n) => (n == null ? "?" : n.toFixed(1));
 
 function retryControls(it, label) {
   const sel = h("select", { "aria-label": "Mode for this retry" }, Object.entries(MODES).map(([k, m]) => h("option", { value: k, text: m.name, selected: k === (it.settings?.mode || prefs.mode) })));
-  return h("span", { class: "retry-opts" }, sel,
-    h("button", { class: "key mini", onclick: () => api("POST", `/api/jobs/${it.id}/retry`, { ...(it.settings || currentSettings()), mode: sel.value, format: "mp3" }) }, label));
+  const box = h("span", { class: "retry-opts" }, sel,
+    h("button", { class: "key mini", onclick: () => api("POST", `/api/jobs/${it.id}/retry`, { ...(it.settings || currentSettings()), mode: sel.value }) }, label));
+  enhanceSelect(sel);
+  return box;
 }
 
 function patchCard(el, it) {
@@ -313,7 +420,7 @@ function patchCard(el, it) {
   if (it.settings) bits.push(`${MODE_NAME[it.settings.mode]} mode${it.settings.shorten_pauses ? ", shorter pauses" : ""}`);
   if (meta) meta.textContent = bits.join("  ·  ");
   const st = it.status;
-  const label = { uploading: "Uploading", queued: "Queued", done: "Done", error: "Failed", canceled: "Canceled" }[st] || it.stage_label || st;
+  const label = { uploading: "Uploading", queued: "Queued", ready: "Ready", done: "Done", error: "Failed", canceled: "Canceled" }[st] || it.stage_label || st;
   if (chip) { chip.textContent = label; chip.className = `chip ${st === "done" ? "ok" : st === "error" ? "err" : ACTIVE.has(st) || st === "uploading" ? "run" : ""}`; }
   const fill = q("fill");
   if (st === "uploading") { fill.style.width = `${it.pct * 100}%`; q("l1").textContent = `Uploading ${Math.round(it.pct * 100)}%`; }
@@ -337,7 +444,7 @@ function paintSummary() {
   box.hidden = arr.length + uploads.size === 0;
   if (box.hidden) { document.title = "AudioClean"; return; }
   const busy = arr.filter(isBusy), done = arr.filter((j) => j.status === "done"), failed = arr.filter((j) => j.status === "error");
-  const live = arr.filter((j) => j.status !== "canceled" && j.status !== "error");
+  const live = arr.filter((j) => j.status !== "canceled" && j.status !== "error" && j.status !== "ready");
   const prog = live.length ? live.reduce((s, j) => s + (j.status === "done" ? 1 : j.progress), 0) / live.length : 0;
   $("#sum-fill").style.width = `${(prog * 100).toFixed(0)}%`;
   const total = arr.length;
@@ -360,7 +467,10 @@ function remaining(arr) {
   }
   return s;
 }
-$("#btn-zip").onclick = () => { location.href = "/api/download-all"; };
+$("#btn-zip").onclick = () => {
+  if (![...jobs.values()].some((j) => j.status === "done")) { toast("warn", "Nothing to download yet.", "Finish at least one file first."); return; }
+  location.href = "/api/download-all";
+};
 $("#btn-clear").onclick = () => api("POST", "/api/clear-finished");
 $("#btn-cancel-all").onclick = () => { if (confirm("Cancel every file that is waiting or running?")) api("POST", "/api/cancel-all"); };
 
@@ -371,7 +481,7 @@ function onJobUpdate(j) {
   jobs.set(j.id, j);
   if (prev && prev.status !== j.status) {
     if (j.status === "done" && !j.group) toast("ok", `Cleaned: ${j.name}`, `Took ${fmtTime(j.result.seconds)}`, 4000);
-    if (j.status === "done" && j.group && [...jobs.values()].filter((x) => x.group === j.group).every((x) => x.status === "done")) toast("ok", "Sample ready", "Open Compare modes to listen.", 5000);
+    if (j.status === "done" && j.group && [...jobs.values()].filter((x) => x.group === j.group).every((x) => x.status === "done")) toast("ok", j.group_info?.kind === "part" ? "Part ready" : "Sample ready", "Open Compare modes to listen.", 5000);
     if (j.status === "error") toast("err", `Failed: ${j.name}`, j.error?.message || "", 9000);
   }
   paint(j.id); paintSummary();
@@ -454,7 +564,7 @@ function openJobCompare(id) {
       ["Loudness before", `${fmt1(r.lufs_in)} LUFS`], ["Loudness after", `${fmt1(r.lufs_out)} LUFS`],
       ["Length", r.shortened ? `${fmtTime(j.duration)} to ${fmtTime(durB)} (${fmtTime(j.duration - durB)} shorter)` : fmtTime(j.duration)],
       ["Pauses found", `${(r.pauses || []).length}`],
-      ["Processing time", `${fmtTime(r.seconds)} (${(j.duration / r.seconds).toFixed(1)}x real time)`], ["Output", `${r.format.toUpperCase()}, ${fmtSize(r.out_size)}`],
+      ["Processing time", `${fmtTime(r.seconds)} (${(j.duration / r.seconds).toFixed(1)}x real time)`], ["Output", filesOf(r).map((f) => `${f.fmt.toUpperCase()} ${fmtSize(f.size)}`).join(", ")],
     ],
   });
 }
@@ -465,14 +575,15 @@ function openGroupCompare(gid) {
   const first = done[0], info = g.info;
   openCompareTracks({
     title: info.name,
-    sub: `Sample  ·  ${fmtTime(info.length)} from ${fmtTime(info.start)}  ·  compare modes`,
+    sub: `${info.kind === "part" ? "Part" : "Sample"}  ·  ${fmtTime(info.length)} from ${fmtTime(info.start)}  ·  compare ${new Set(done.map((j) => j.run || 1)).size > 1 ? "runs" : "modes"}`,
+    loop: true,
     segs: null,
     specIn: `/api/jobs/${first.id}/image/in`,
     tracks: [
       { label: "Original", url: `/api/jobs/${first.id}/audio/original`, peaks: first.result.peaks_in, lufs: first.result.lufs_in, dur: first.duration, pauses: [] },
-      ...done.map((j) => ({ label: MODE_NAME[j.settings.mode], url: `/api/jobs/${j.id}/audio/result`, peaks: j.result.peaks_out, lufs: j.result.lufs_out, dur: j.duration, pauses: j.result.pauses || [], specOut: `/api/jobs/${j.id}/image/out` })),
+      ...done.map((j) => ({ label: MODE_NAME[j.settings.mode] + (new Set(done.map((x) => x.run || 1)).size > 1 ? ` r${j.run || 1} ${tagOf(j)}` : ""), url: `/api/jobs/${j.id}/audio/result`, peaks: j.result.peaks_out, lufs: j.result.lufs_out, dur: j.duration, pauses: j.result.pauses || [], specOut: `/api/jobs/${j.id}/image/out` })),
     ],
-    stats: done.map((j) => [`${MODE_NAME[j.settings.mode]} mode`, `took ${fmtTime(j.result.seconds)} (${(j.duration / j.result.seconds).toFixed(1)}x), ${fmt1(j.result.lufs_out)} LUFS`]),
+    stats: done.map((j) => [`${MODE_NAME[j.settings.mode]}${new Set(done.map((x) => x.run || 1)).size > 1 ? ` run ${j.run || 1}, ${tagOf(j)}` : " mode"}`, `took ${fmtTime(j.result.seconds)} (${(j.duration / j.result.seconds).toFixed(1)}x), ${fmt1(j.result.lufs_out)} LUFS`]),
   });
 }
 
@@ -485,10 +596,11 @@ function openCompareTracks(cfg) {
     const a = new Audio(tr.url); a.preload = "auto"; a.crossOrigin = "anonymous";
     const g = ctx.createGain(); ctx.createMediaElementSource(a).connect(g); g.connect(lim);
     a.onerror = () => toast("err", "The audio file could not be loaded.", "It may have been moved or removed.");
-    a.addEventListener("ended", paintPlay);
+    a.addEventListener("ended", () => { if ($("#loop").checked && P && a === act()) { a.currentTime = P.loop ? P.loop.a : 0; a.play().catch(() => {}); tick(); } paintPlay(); });
     els.push(a); gains.push(g);
   }
-  P = { ctx, els, gains, tracks: cfg.tracks, active: 1, raf: 0, segs: cfg.segs };
+  P = { ctx, els, gains, tracks: cfg.tracks, active: 1, raf: 0, segs: cfg.segs, loop: null };
+  $("#loop").checked = !!cfg.loop;
   applySpeed();
   $("#m-title").textContent = cfg.title;
   $("#m-sub").textContent = cfg.sub;
@@ -560,10 +672,15 @@ function skipPause() {                        // while playing: jump over pauses
   const p = ps[lo];
   if (p && t > p[0] + 0.25 && t < p[1] - 0.2) el.currentTime = p[1] - 0.2;
 }
+function loopBack() {                         // inside a loop section: jump back to its start when the end passes
+  if (!P.loop || !$("#loop").checked || P.segs) return;
+  const el = act();
+  if (el.currentTime >= P.loop.b - 0.02 || el.currentTime < P.loop.a - 0.3) el.currentTime = P.loop.a;
+}
 function tick() {
   if (!P) return;
   cancelAnimationFrame(P.raf);
-  skipPause(); drawWave();
+  loopBack(); skipPause(); drawWave();
   if (!act().paused) P.raf = requestAnimationFrame(tick); else paintPlay();
 }
 
@@ -584,6 +701,7 @@ function drawWave() {
       ctx.globalAlpha = x < x0 ? 1 : 0.5; ctx.fillStyle = col;
       ctx.fillRect(x, mid - Math.max(v, 1 * dpr), Math.max(bw - 1 * dpr, 1), Math.max(v * 2, 2 * dpr));
     }
+    if (P.loop && !P.segs) { const la = (P.loop.a / tr.dur) * W, lb = (P.loop.b / tr.dur) * W; ctx.globalAlpha = 0.2; ctx.fillStyle = red; ctx.fillRect(la, rh * i, lb - la, rh); ctx.globalAlpha = 1; ctx.fillRect(la, rh * i, 2 * dpr, rh); ctx.fillRect(lb - 2 * dpr, rh * i, 2 * dpr, rh); }
     ctx.globalAlpha = 1; ctx.fillStyle = red; ctx.fillRect(x0 - 1, rh * i, 2 * dpr, rh);
     ctx.fillStyle = col; ctx.font = `${15 * dpr}px VT323, monospace`;
     ctx.fillText(`${i === P.active ? "> " : ""}${tr.label.toUpperCase()}`, 8 * dpr, rh * i + 15 * dpr);
@@ -596,11 +714,21 @@ function initModal() {
   $("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal") closeCompare(); });
   $("#m-play").onclick = togglePlay;
   $("#levelmatch").onchange = applyAB;
-  wave.addEventListener("click", (e) => {
-    if (!P) return;
-    const b = wave.getBoundingClientRect(), x = (e.clientX - b.left) / b.width;
-    const row = Math.min(P.tracks.length - 1, Math.floor(((e.clientY - b.top) / b.height) * P.tracks.length));
-    seekActive(conv(x * P.tracks[row].dur, row, P.active));
+  // Click seeks. Drag chooses a section to loop (not when pauses are shortened, because the timelines differ).
+  let wd = null;
+  const wpos = (e) => { const b = wave.getBoundingClientRect(), x = Math.min(Math.max((e.clientX - b.left) / b.width, 0), 1); return { x, px: e.clientX, row: Math.min(P.tracks.length - 1, Math.floor(((e.clientY - b.top) / b.height) * P.tracks.length)) }; };
+  wave.addEventListener("pointerdown", (e) => { if (!P) return; wave.setPointerCapture(e.pointerId); wd = { ...wpos(e), moved: false }; });
+  wave.addEventListener("pointermove", (e) => {
+    if (!P || !wd) return;
+    const c = wpos(e);
+    if (Math.abs(c.px - wd.px) > 6) wd.moved = true;
+    if (wd.moved && !P.segs) { const d = P.tracks[0].dur, a = Math.min(wd.x, c.x) * d, b = Math.max(wd.x, c.x) * d; P.loop = b - a > 0.3 ? { a, b } : null; $("#loop").checked = !!P.loop || $("#loop").checked; drawWave(); }
+  });
+  wave.addEventListener("pointerup", (e) => {
+    if (!P || !wd) return;
+    if (!wd.moved) seekActive(conv(wd.x * P.tracks[wd.row].dur, wd.row, P.active));
+    else if (P.loop) { seekActive(P.loop.a); }
+    wd = null;
   });
   window.addEventListener("resize", () => { if (P) { sizeWave(); drawWave(); } });
   window.addEventListener("keydown", (e) => {
@@ -611,6 +739,8 @@ function initModal() {
     else if (k === "b") switchTo((P.active + 1) % P.tracks.length);
     else if (/^[1-9]$/.test(e.key)) switchTo(Number(e.key) - 1);
     else if (k === "s") { $("#skip").checked = !$("#skip").checked; }
+    else if (k === "l") { $("#loop").checked = !$("#loop").checked; }
+    else if (k === "c") { P.loop = null; drawWave(); }
     else if (e.key === "ArrowRight") seekActive(act().currentTime + 5);
     else if (e.key === "ArrowLeft") seekActive(act().currentTime - 5);
     else if (e.key === "]") setSpeed(SPEEDS[Math.min(SPEEDS.indexOf(speed) + 1, SPEEDS.length - 1)]);

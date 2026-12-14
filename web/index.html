@@ -9,8 +9,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Open+Sans:wght@400;600;800&family=VT323&display=swap">
-<script>try{var t=JSON.parse(localStorage.getItem("lc.theme"));if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var d=document.documentElement,t=JSON.parse(localStorage.getItem("lc.theme"));if(t)d.dataset.theme=t;var L=JSON.parse(localStorage.getItem("lc.layout"))||{};for(var k in L)d.dataset[k]=L[k]}catch(e){}</script>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/themes.css">
+<link rel="stylesheet" href="/partpicker.css">
+<link rel="stylesheet" href="/controls.css">
 </head>
 <body>
 <div id="banner" class="banner" hidden role="alert"></div>
@@ -20,46 +23,68 @@
   <div class="top-actions">
     <span id="health" class="led-pill" title="Engine status"></span>
     <button class="key mini" id="btn-sound" title="Play a sound when the queue finishes" aria-pressed="true">Sound on</button>
-    <button class="key mini" id="btn-theme" title="Switch light and dark theme">Dark</button>
+    <span class="theme-wrap"><button class="key mini" id="btn-theme" title="Choose a theme">Theme</button></span>
     <button class="key mini" id="btn-open-out">Open output folder</button>
   </div>
 </header>
 
 <main class="layout">
   <section class="device settings" aria-label="Settings">
-    <h2 class="label">Mode</h2>
-    <div class="modes" id="modes" role="radiogroup" aria-label="Quality mode"></div>
+    <div class="set-head"><h2 class="label">Settings</h2></div>
+    <div class="presets" id="presets"></div>
 
-    <div class="field">
-      <label for="strength" class="label">Noise strength <output id="strength-out" class="lcd-mini">100%</output></label>
-      <input type="range" id="strength" min="30" max="100" value="100" step="5">
-      <small>Keep 100% for the cleanest result. Lower values bring back a part of the original voice, but only while someone speaks. Pauses stay clean.</small>
-    </div>
+    <details class="sec" data-sec="engine" open>
+      <summary><span class="label">Engine</span><span class="sum" data-sum="engine"></span></summary>
+      <div class="sec-body">
+        <div class="modes" id="modes" role="radiogroup" aria-label="Quality mode"></div>
+        <div class="field">
+          <label for="strength" class="label">Noise strength <output id="strength-out" class="lcd-mini">100%</output></label>
+          <input type="range" id="strength" min="30" max="100" value="100" step="5">
+          <small>Keep 100% for the cleanest result. Lower values bring back a part of the original voice, but only while someone speaks. Pauses stay clean.</small>
+        </div>
+      </div>
+    </details>
 
-    <div class="field">
-      <span class="label" id="lufs-label">Loudness</span>
-      <div class="seg" id="lufs" role="radiogroup" aria-labelledby="lufs-label"></div>
-      <small id="lufs-hint">Speech level. Good for talks and podcasts.</small>
-    </div>
+    <details class="sec" data-sec="level" open>
+      <summary><span class="label">Loudness</span><span class="sum" data-sum="level"></span></summary>
+      <div class="sec-body">
+        <div class="field">
+          <div class="seg" id="lufs" role="radiogroup" aria-label="Loudness"></div>
+          <small id="lufs-hint">Speech level. Good for talks and podcasts.</small>
+        </div>
+      </div>
+    </details>
 
-    <div class="field">
-      <span class="label">Pauses</span>
-      <button class="key wide" id="shorten" role="switch" aria-checked="false">Shorten long pauses</button>
-      <small>Pauses over 0.7 s become 0.4 s. The MP3 gets shorter.</small>
-    </div>
+    <details class="sec" data-sec="pauses" open>
+      <summary><span class="label">Pauses</span><span class="sum" data-sum="pauses"></span></summary>
+      <div class="sec-body">
+        <div class="field">
+          <button class="key wide" id="shorten" role="switch" aria-checked="false">Shorten long pauses</button>
+          <small>Pauses over 0.7 s become 0.4 s. The MP3 gets shorter.</small>
+        </div>
+      </div>
+    </details>
 
-    <div class="field">
-      <span class="label">Sample test</span>
-      <button class="key wide" id="sample-mode" role="switch" aria-checked="false">Test on a sample first</button>
-      <div class="seg three" id="sample-len" role="radiogroup" aria-label="Sample length" hidden></div>
-      <small>Cuts a clip from the middle of each file and runs Fast, Quality and Studio. Then you compare them side by side.</small>
-    </div>
+    <details class="sec" data-sec="scope" open>
+      <summary><span class="label">What to process</span><span class="sum" data-sum="scope"></span></summary>
+      <div class="sec-body">
+        <div class="field">
+          <div class="seg three" id="scope" role="radiogroup" aria-label="What to process"></div>
+          <div class="seg three" id="sample-len" role="radiogroup" aria-label="Sample length" hidden></div>
+          <small id="scope-hint"></small>
+        </div>
+      </div>
+    </details>
 
-    <div class="out-note"><span class="label">Output</span><b>MP3</b><small>Highest quality VBR (LAME V0), 48 kHz</small></div>
+    <details class="sec" data-sec="output" open>
+      <summary><span class="label">Save as</span><span class="sum" data-sum="output"></span></summary>
+      <div class="sec-body"><div class="field"><div class="fmts" id="formats" role="group" aria-label="Output formats"></div><small></small></div></div>
+    </details>
     <p class="hint">Settings apply to files you add next. Use <b>Reprocess</b> or <b>Retry</b> to run a file again.</p>
   </section>
 
   <section class="work">
+    <div id="plan" class="device plan" aria-label="Settings for new files"><span class="label">New files use</span><div class="plan-chips"></div><button class="key mini" id="plan-edit" title="Go to the settings">Edit settings</button></div>
     <div id="drop" class="lcd drop" tabindex="0" role="button" aria-label="Add audio files">
       <div class="lcd-bar"><span>INPUT · READY</span><span id="drop-clock">00:00</span></div>
       <div class="drop-art" aria-hidden="true"><svg viewBox="0 0 240 44" preserveAspectRatio="none" width="100%" height="44"><g id="drop-bars" fill="currentColor"></g></svg></div>
@@ -75,9 +100,9 @@
       </div>
       <div class="bar"><i id="sum-fill"></i></div>
       <div class="summary-actions">
-        <button class="key mini" id="btn-zip">Download all</button>
-        <button class="key mini" id="btn-clear">Clear done</button>
-        <button class="key mini danger" id="btn-cancel-all">Cancel all</button>
+        <button class="key mini" id="btn-zip" disabled>Download all</button>
+        <button class="key mini" id="btn-clear" disabled>Clear done</button>
+        <button class="key mini danger" id="btn-cancel-all" disabled>Cancel all</button>
       </div>
     </div>
 
@@ -106,11 +131,12 @@
       <div class="ab" id="ab"></div>
       <label class="check"><input type="checkbox" id="levelmatch" checked> Match loudness</label>
       <label class="check"><input type="checkbox" id="skip"> Skip pauses <kbd>S</kbd></label>
+      <label class="check"><input type="checkbox" id="loop"> Loop <kbd>L</kbd></label>
     </div>
     <div class="ctrl">
       <span class="label">Speed</span>
       <div class="speed" id="speed" role="radiogroup" aria-label="Playback speed"></div>
-      <span class="keys">Switch <kbd>B</kbd> or <kbd>1</kbd> to <kbd>4</kbd> Seek <kbd>&larr;</kbd><kbd>&rarr;</kbd> Speed <kbd>[</kbd><kbd>]</kbd></span>
+      <span class="keys">Switch <kbd>B</kbd> or <kbd>1</kbd> to <kbd>9</kbd> Loop <kbd>L</kbd> Drag the waveform to loop a section. Seek <kbd>&larr;</kbd><kbd>&rarr;</kbd> Speed <kbd>[</kbd><kbd>]</kbd></span>
     </div>
 
     <div class="specs">

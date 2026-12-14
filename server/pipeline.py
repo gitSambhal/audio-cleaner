@@ -1,11 +1,12 @@
 """Runs one file through decode -> denoise (-> restore) -> master -> analyze."""
-import collections, os, subprocess, threading, time
+import collections, os, shutil, subprocess, threading, time
 from pathlib import Path
 from typing import Callable
 
 from . import media
 from .config import CHECKPOINTS, PLANS, PY_CV, PY_DF, ROOT, WORKERS
 from .media import MediaError
+from .models import pick_formats
 
 
 class Canceled(Exception):
@@ -102,8 +103,11 @@ def process(job: dict, runner: Runner, report: Callable[[str, float], None]) -> 
     runner.check()
 
     # 4. master + encode (optionally with shorter pauses)
-    ext = media.FORMATS[s["format"]][0]
+    fmts = pick_formats(s)
+    ext = media.FORMATS[fmts[0]][0]
     out_tmp = jd / f"out.{ext}"
+    master_fmt = fmts[0] if len(fmts) == 1 else "flac"      # several formats: master once, lossless, then convert
+    master_tmp = out_tmp if len(fmts) == 1 else jd / "master.flac"
     report("master", 0.0)
     pauses = media.find_pauses(current)
     segs, out_dur, to_master = None, dur, current
@@ -112,9 +116,21 @@ def process(job: dict, runner: Runner, report: Callable[[str, float], None]) -> 
         segs, out_dur = media.shorten(current, wav_t, pauses)
         to_master = wav_t
     runner.check()
-    media.master(to_master, out_tmp, out_dur, s["format"], s["lufs"], s["normalize"],
+    media.master(to_master, master_tmp, out_dur, master_fmt, s["lufs"], s["normalize"],
                  lambda p: report("master", p), on_proc)
     runner.check()
+    extras = []
+    if len(fmts) > 1:
+        for f in fmts:
+            dst = jd / f"out.{f}"
+            if f == "flac":
+                shutil.copyfile(master_tmp, dst)
+            else:
+                media.convert(master_tmp, dst, f, out_dur, on_proc)
+            runner.check()
+            extras.append({"ext": f, "tmp": str(dst)})
+        master_tmp.unlink(missing_ok=True)
+        out_tmp = Path(extras[0]["tmp"])
 
     # 5. analyze (waveforms, spectrograms, loudness)
     report("analyze", 0.0)
@@ -122,7 +138,7 @@ def process(job: dict, runner: Runner, report: Callable[[str, float], None]) -> 
         lufs_out = media.loudness_of(out_tmp, out_dur, on_proc)
         for f in (wav_in, wav_a, wav_b, jd / "trim.wav"):
             f.unlink(missing_ok=True)
-        return {"out_tmp": str(out_tmp), "ext": ext, "lufs_in": lufs_in, "lufs_out": lufs_out, "peaks_in": [],
+        return {"out_tmp": str(out_tmp), "ext": ext, "extras": extras, "lufs_in": lufs_in, "lufs_out": lufs_out, "peaks_in": [],
                 "peaks_out": [], "spec_start": 0, "spec_len": 0, "spec_start_out": 0, "pauses": pauses,
                 "segs": segs, "out_duration": out_dur, "shortened": segs is not None}
     pk_in = media.peaks(wav_in)
@@ -139,7 +155,7 @@ def process(job: dict, runner: Runner, report: Callable[[str, float], None]) -> 
 
     for f in (wav_in, wav_a, wav_b, jd / "trim.wav"):   # free disk space
         f.unlink(missing_ok=True)
-    return {"out_tmp": str(out_tmp), "ext": ext, "lufs_in": lufs_in, "lufs_out": lufs_out,
+    return {"out_tmp": str(out_tmp), "ext": ext, "extras": extras, "lufs_in": lufs_in, "lufs_out": lufs_out,
             "peaks_in": pk_in, "peaks_out": pk_out, "spec_start": start, "spec_len": length,
             "spec_start_out": start_out, "pauses": pauses, "segs": segs, "out_duration": out_dur,
             "shortened": segs is not None}

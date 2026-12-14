@@ -16,6 +16,7 @@ export function abPlayer(li, job) {
   const pause = () => { clean.pause(); orig.pause(); q("play").textContent = "Play"; };
   const api = {
     toggle: () => (clean.paused ? play() : pause()),
+    loop: () => { const l = q("loop"); if (l) l.checked = !l.checked; },
     ab: (s = side === "B" ? "A" : "B") => {
       side = s; activePlayer = api;
       if (Math.abs(orig.currentTime - toOrig(clean.currentTime)) > 0.15) orig.currentTime = toOrig(clean.currentTime);
@@ -30,7 +31,8 @@ export function abPlayer(li, job) {
   } else {
     clean.ontimeupdate = () => { if (Math.abs(orig.currentTime - clean.currentTime) > 0.15) orig.currentTime = clean.currentTime; show(); };
   }
-  clean.onloadedmetadata = show; clean.onended = pause;
+  clean.onloadedmetadata = show;
+  clean.onended = () => { if (q("loop") && q("loop").checked) { clean.currentTime = 0; orig.currentTime = 0; Promise.all([clean.play(), orig.play()]).catch(() => { }); } else pause(); };
   q("play").onclick = api.toggle;
   li.querySelectorAll(".ab2 button").forEach((b) => (b.onclick = () => api.ab(b.dataset.p)));
   q("match").onchange = vol;
@@ -42,7 +44,9 @@ export function abPlayer(li, job) {
 addEventListener("keydown", (e) => {
   const t = e.target.tagName;
   if (!activePlayer || t === "SELECT" || (t === "INPUT" && e.target.type === "text")) return;
+  if (document.querySelector(".pp")) return;       // the part picker has its own keys
   if (e.key === "b" || e.key === "B") { activePlayer.ab(); e.preventDefault(); }
+  else if (e.key === "l" || e.key === "L") { activePlayer.loop(); e.preventDefault(); }
   else if (e.key === " " && t !== "BUTTON" && t !== "A") { activePlayer.toggle(); e.preventDefault(); }
   else if (e.key === "ArrowLeft" && e.target.type !== "range") activePlayer.seekBy(-5);
   else if (e.key === "ArrowRight" && e.target.type !== "range") activePlayer.seekBy(5);

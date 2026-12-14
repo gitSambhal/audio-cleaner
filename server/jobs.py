@@ -12,6 +12,11 @@ STATE_FILE = DATA / "jobs.json"
 RUNNING = {"prepare", "denoise", "restore", "master", "analyze"}
 
 
+def _stamp(sec: float) -> str:
+    s = int(round(sec))
+    return f"{s // 3600}h{s % 3600 // 60:02d}m{s % 60:02d}s" if s >= 3600 else f"{s // 60:02d}m{s % 60:02d}s"
+
+
 def _err(code, message, hint="", retryable=True):
     return {"code": code, "message": message, "hint": hint, "retryable": retryable}
 
@@ -64,7 +69,7 @@ class JobManager:
         r = j.get("result")
         pub = {k: v for k, v in j.items() if k not in ("dir", "src", "result")}
         if r:
-            pub["result"] = {k: v for k, v in r.items() if k not in ("out_path",)}
+            pub["result"] = {k: v for k, v in r.items() if k not in ("out_path", "file_paths")}
         return pub
 
     def emit(self, j: dict, force=True):
@@ -82,11 +87,11 @@ class JobManager:
 
     # ---- api ---------------------------------------------------------
     def add(self, filename: str, saved: Path, size: int, settings: dict, jid: str, error: Optional[dict] = None,
-            info: Optional[dict] = None, extra: Optional[dict] = None) -> dict:
+            info: Optional[dict] = None, extra: Optional[dict] = None, hold: bool = False) -> dict:
         info = info or {}
         j = {"id": jid, "name": filename, "size": size, "dir": str(saved.parent), "src": str(saved),
              "duration": info.get("duration", 0), "sample_rate": info.get("sample_rate", 0),
-             "status": "error" if error else "queued", "stage": None, "stage_label": None,
+             "status": "error" if error else ("ready" if hold else "queued"), "stage": None, "stage_label": None,
              "progress": 0.0, "stage_progress": 0.0, "eta": None, "speed": None,
              "settings": settings, "error": error, "result": None, "created": time.time(),
              "plan": [{"key": k, "label": l} for k, l, _ in PLANS[settings["mode"]]]}
@@ -97,33 +102,66 @@ class JobManager:
             self.order.append(jid)
             self._save()
         self.emit(j)
-        if not error:
+        if not error and not hold:
             self.q.put(jid)
         return j
 
+    def start(self, jid):
+        """Queue a file that was added in hold mode."""
+        j = self.jobs.get(jid)
+        if j and j["status"] == "ready":
+            self._set(j, status="queued")
+            self.q.put(jid)
+
     def add_sample_group(self, name: str, src: Path, info: dict, settings: dict, length: float) -> list:
         """Cut one clip from the middle of a file and queue it once for each mode."""
-        gid = uuid.uuid4().hex[:8]
         dur = info["duration"]
         length = min(float(length), dur)
-        start = max(0.0, (dur - length) / 2)
-        stem = Path(name).stem
-        clip = None
+        return self.add_group(name, src, dur, settings, max(0.0, (dur - length) / 2), length, ("fast", "quality", "studio"), "sample")
+
+    def add_group(self, name: str, src: Path, dur: float, settings: dict, start: float, length: float, modes, kind: str) -> list:
+        """Cut one clip and queue it once for each mode. All jobs share a group id and show as one card."""
+        gid = uuid.uuid4().hex[:8]
+        length = min(float(length), dur - start)
+        clip = JOBS_DIR / f"clip_{gid}.wav"
+        media.cut(src, clip, start, length)
+        gi = {"name": name, "start": round(start, 2), "length": round(length, 2), "kind": kind, "runs": 0}
+        try:
+            return self._queue_group_runs(gid, clip, Path(name).stem, settings, modes, gi)
+        finally:
+            clip.unlink(missing_ok=True)
+
+    def add_run(self, gid: str, settings: dict, modes) -> list:
+        """Add another run (new settings or other modes) to an existing group. It reuses the same clip."""
+        members = [j for j in self.jobs.values() if j.get("group") == gid]
+        src = next((Path(j["src"]) for j in members if Path(j["src"]).exists()), None)
+        if not members or src is None:
+            raise MediaError("SOURCE_MISSING", "The clip is gone.", "Cut the part again.")
+        gi = dict(members[0]["group_info"])
+        return self._queue_group_runs(gid, src, Path(gi["name"]).stem, settings, modes, gi, keep=False)
+
+    def _queue_group_runs(self, gid, clip: Path, stem: str, settings: dict, modes, gi: dict, keep=True) -> list:
         made = []
-        for mode in ("fast", "quality", "studio"):
+        gi["runs"] = gi.get("runs", 0) + 1
+        for j in self.jobs.values():
+            if j.get("group") == gid:
+                gi["runs"] = max(gi["runs"], j["group_info"].get("runs", 1) + 1)
+        run = gi["runs"]
+        for mode in modes:
             jid = uuid.uuid4().hex[:10]
             jd = JOBS_DIR / jid
             jd.mkdir(parents=True, exist_ok=True)
             dst = jd / "src.wav"
-            if clip is None:
-                media.cut(src, dst, start, length)
-                clip = dst
-            else:
-                shutil.copy(clip, dst)
+            shutil.copy(clip, dst)
             st = dict(settings, mode=mode, shorten_pauses=False)
-            made.append(self.add(f"{stem}_sample_{mode}.wav", dst, dst.stat().st_size, st, jid,
-                                 info={"duration": length, "sample_rate": 48000},
-                                 extra={"group": gid, "group_info": {"name": name, "start": round(start, 1), "length": round(length, 1)}}))
+            if gi["kind"] == "part":
+                a, b = _stamp(gi["start"]), _stamp(gi["start"] + gi["length"])
+                fname = f"{stem}_part_{a}-{b}_{mode}" + (f"_r{run}" if run > 1 else "") + ".wav"
+            else:
+                fname = f"{stem}_sample_{mode}" + (f"_r{run}" if run > 1 else "") + ".wav"
+            made.append(self.add(fname, dst, dst.stat().st_size, st, jid,
+                                 info={"duration": gi["length"], "sample_rate": 48000},
+                                 extra={"group": gid, "group_info": dict(gi), "run": run}))
         return made
 
     def cancel(self, jid):
@@ -218,7 +256,8 @@ class JobManager:
             res = process(j, runner, report)
             stem = Path(j["name"]).stem
             stamp = time.strftime("%Y%m%d-%H%M%S")
-            out_dir = OUTPUT_DIR / "samples" if j.get("group") else OUTPUT_DIR    # sample clips stay apart
+            sample = j.get("group") and j["group_info"].get("kind", "sample") == "sample"
+            out_dir = OUTPUT_DIR / "samples" if sample else OUTPUT_DIR    # sample clips stay apart. Parts are real output.
             out_dir.mkdir(parents=True, exist_ok=True)
             dest = out_dir / f"{stem}_clean_{stamp}.{res['ext']}"
             n = 2
@@ -227,8 +266,15 @@ class JobManager:
                 n += 1
             shutil.move(res["out_tmp"], dest)
             out_size = dest.stat().st_size
+            files = {res["ext"]: dest}                     # every saved format: ext -> path. The main one is first.
+            for e in res.get("extras") or []:
+                if e["ext"] in files:
+                    continue
+                files[e["ext"]] = Path(shutil.move(e["tmp"], dest.with_suffix("." + e["ext"])))
             self._set(j, status="done", stage=None, stage_label=None, progress=1.0, eta=None,
                       result={"out_path": str(dest), "out_name": dest.name, "out_size": out_size,
+                              "files": [{"fmt": k, "name": v.name, "size": v.stat().st_size} for k, v in files.items()],
+                              "file_paths": {k: str(v) for k, v in files.items()},
                               "lufs_in": res["lufs_in"], "lufs_out": res["lufs_out"],
                               "peaks_in": res["peaks_in"], "peaks_out": res["peaks_out"],
                               "spec_start": res["spec_start"], "spec_len": res["spec_len"],
@@ -250,7 +296,7 @@ class JobManager:
                       error=_err("UNKNOWN", f"{type(e).__name__}: {e}"[:300], "Retry the file. If it keeps failing, restart the app."))
         finally:
             self.runners.pop(j["id"], None)
-            for n in ("in.wav", "stage_a.wav", "stage_b.wav", "trim.wav", "out.flac", "out.wav", "out.mp3", "out.m4a"):
+            for n in ("in.wav", "stage_a.wav", "stage_b.wav", "trim.wav", "out.flac", "out.wav", "out.mp3", "out.m4a", "out.opus", "master.flac"):
                 (Path(j["dir"]) / n).unlink(missing_ok=True)
 
 
